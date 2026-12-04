@@ -8,6 +8,7 @@ const sluggers = new WeakMap();
 
 // https://astro.build/config
 export default defineConfig({
+  site: 'https://v-thomas.com',
   integrations: [markdoc({ allowHTML: true })],
   markdown: {
     processor: satteri({
