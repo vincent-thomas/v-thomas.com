@@ -65,8 +65,6 @@ footer { margin-top: 27px; padding-top: 20px; border-top: 1px solid #333; }
 .post-header { margin-bottom: 27px; }
 .post-cover { display: block; max-width: 100%; height: auto; margin: 0 0 27px; }
 .post-header .archive-link { display: inline-block; margin: 0 0 13.5px; }
-.post-meta { margin-bottom: 13.5px; }
-.post-description { color: #aaa; }
 .post-prose { overflow-wrap: anywhere; }
 .post-prose h1 { margin-top: 27px; }
 .post-prose h2, .post-prose h3, .post-prose h4, .post-prose h5, .post-prose h6 { margin: 27px 0 13.5px; font-size: 1em; color: #f2f2f2; }
