@@ -2,13 +2,27 @@
 import { defineConfig } from 'astro/config';
 import markdoc from '@astrojs/markdoc';
 import { satteri } from '@astrojs/markdown-satteri';
+import sitemap from '@astrojs/sitemap';
 import Slugger from 'github-slugger';
 
+const PRODUCTION_SITE = 'https://v-thomas.com';
 const sluggers = new WeakMap();
+
+function siteOrigin() {
+  const onMain = process.env.GITHUB_REF === 'refs/heads/main';
+  const fromEnv = onMain ? '' : process.env.SITE_URL?.trim();
+  if (!fromEnv) return PRODUCTION_SITE;
+  const url = new URL(fromEnv);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+    throw new Error(`SITE_URL must be an http(s) origin, got ${fromEnv}`);
+  }
+  return url.origin;
+}
 
 // https://astro.build/config
 export default defineConfig({
-  integrations: [markdoc({ allowHTML: true })],
+  site: siteOrigin(),
+  integrations: [markdoc({ allowHTML: true }), sitemap()],
   markdown: {
     processor: satteri({
       hastPlugins: [
