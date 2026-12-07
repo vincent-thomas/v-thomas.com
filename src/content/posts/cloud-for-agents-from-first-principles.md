@@ -21,7 +21,7 @@ Most agent sandboxes give the model a restricted slice of compute instead of an 
 
 That feels safe, but every restriction you put between the agent and the OS is a cap on what the agent can solve. If tools are what make a model powerful, I'd rather give it a full Linux machine and put the isolation boundary around the VM instead of inside it.
 
-Otherwise the agent is smart enough for the task, but gets stuck on the environment. Give it a test suite that needs databases, Docker, custom daemons, and real networking, and it spends its tokens fighting missing permissions instead of fixing the bug. The model isn't the bottleneck; the box you put it in is.
+Otherwise the agent is smart enough for the task, but gets stuck on the environment. Give it a test suite that needs databases, Docker, custom daemons, and real networking, and it spends its tokens fighting missing permissions instead of fixing the bug.
 
 ## Rethinking compute for agents from first principles
 
