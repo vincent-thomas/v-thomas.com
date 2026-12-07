@@ -31,4 +31,4 @@ Once connected, agents use infrastructure nothing like humans do. They don't wan
 
 Supporting that workflow means rethinking both safety and scale. An agent is autonomous and untrusted at the same time, so it needs a real machine with isolation built around that reality, not a restricted, smaller box. And the guardrails have to match its pace: agents retry, fan out, and never sleep, which means quotas and pricing built for human speed only get in the way.
 
-Build compute up from agents needs and you end up somewhere very different from todays cloud. Not because the old one is bad, but because it was built for a different user, and that user is about to stop being the main one. Agents are going to do a huge share of the world's software work. The models will keep getting smarter either way, but intelligence without the right environment hits a ceiling fast. Agents have gotten powerful enough to deserve great tools.
+Agents have gotten powerful enough to deserve great tools.
