@@ -25,10 +25,10 @@ Otherwise the agent is smart enough for the task, but gets stuck on the environm
 
 ## Rethinking compute for agents from first principles
 
-Most of the cloud wasn't designed so much as inherited, layer by layer, for a human sitting in front of a console. Designing the right interface for an entirely new kind of compute consumer requires going back to first principles. Agents don't click through web dashboards; they speak MCP, run CLIs, and use SSH. Getting onboarded and putting compute to work should be as simple as pointing an agent at a command, like `ssh try.vers.sh`, and letting it figure out the rest.
+Most of the cloud wasn't designed so much as inherited, layer by layer, for a human sitting in front of a console. Building for agents means going back to first principles. They don't click through web dashboards, they speak MCP, run CLIs, and use SSH. Getting a machine should be as simple as pointing an agent at a command, like `ssh try.vers.sh`, and letting it figure out the rest.
 
-Once connected, agents use infrastructure nothing like humans do. They don't want a single persistent server kept around; they need tens or hundreds of VMs spun up on demand, whether to shard hundreds of thousands of tests across a fleet for a feedback loop that takes seconds instead of an hour, or to try ideas in parallel. Because agents work by trying things, they also need direct control over machine state: the ability to checkpoint a configured VM, branch it to test five approaches at once, and cleanly roll back the four that fail.
+Agents also use compute nothing like humans do. Instead of keeping one persistent server around, they spin up tens or hundreds of VMs on demand, whether to shard hundreds of thousands of tests across a fleet for a feedback loop that takes seconds instead of an hour, or to try ideas and benchmark them in parallel. Because agents work by trying things, they need direct control over machine state: checkpointing a configured VM, branching it to test five approaches at once, and rolling back the four that fail.
 
-Supporting that workflow means rethinking both safety and scale. An agent is autonomous and untrusted at the same time, so the isolation has to hold even when the guest has root on its own machine. And the guardrails have to match its pace: agents retry, fan out, and never sleep, which means quotas and pricing built for human speed only get in the way.
+An agent is autonomous and untrusted at the same time, so the isolation has to hold even when the guest has root on its own machine. And the limits have to match its pace. Agents retry, fan out, and never sleep, so quotas and pricing built for human speed get in the way.
 
 Agents have gotten powerful enough to deserve great tools.
