@@ -7,7 +7,7 @@ cover: '/images/cloud-for-agents-cover.webp'
 coverAlt: 'White hand reaching toward line drawings of a face, circuits, and hexagons on a blue background, with yellow wires and a block of small text.'
 ---
 
-An Einstein-level model with no tools is useless. It can reason about anything and do nothing. That's the part of the agent conversation I think people underrate. We argue about which model is smartest, but an agent is only as powerful as the tools you give it. And the most fundamental tool there is, a computer, is still built for humans.
+An Einstein-level model with no tools is useless. Left on its own, all it can do is produce text. In practice, an agent is only as powerful as the tools you give it, and the main tool it needs is a computer. Right now, traditional cloud is still built for humans, and existing agent sandboxes simply aren't good enough.
 
 ## The timing
 
