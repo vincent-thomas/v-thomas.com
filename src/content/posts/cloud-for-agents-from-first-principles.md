@@ -1,0 +1,34 @@
+---
+title: 'cloud for agents from first principles'
+date: 2026-11-24
+description: 'An Einstein-level model with no tools is useless.'
+draft: false
+cover: '/images/cloud-for-agents-cover.webp'
+coverAlt: 'White hand reaching toward line drawings of a face, circuits, and hexagons on a blue background, with yellow wires and a block of small text.'
+---
+
+An Einstein-level model with no tools is useless. Left on its own, all it can do is produce text. In practice, an agent is only as powerful as the tools you give it, and the main tool it needs is a computer. Right now, traditional cloud is still built for humans, and existing agent sandboxes simply aren't good enough.
+
+## The timing
+
+A few years ago, agents couldn't do much with a computer even if you gave them one. Now they plan, write code, run it, read the errors, and try again for hours, while the infrastructure under them hasn't changed much.
+
+We have agents that could do a lot more, running on a stack built for a human operator. Far from ideal\.\.\.
+
+## Why a sandbox isn't enough
+
+Most agent sandboxes give the model a restricted slice of compute instead of an actual machine. Someone already decided what the agent can and can't do, locking it into a pre-baked container without root, background services, or real networking.
+
+That feels safe, but every restriction you put between the agent and the OS is a cap on what the agent can solve. If tools are what make a model powerful, I'd rather give it a full Linux machine and put the isolation boundary around the VM instead of inside it.
+
+Otherwise the agent is smart enough for the task, but gets stuck on the environment. Give it a test suite that needs databases, Docker, custom daemons, and real networking, and it spends its tokens fighting missing permissions instead of fixing the bug.
+
+## Rethinking compute for agents from first principles
+
+Most of the cloud wasn't designed so much as inherited, layer by layer, for a human sitting in front of a console. Building for agents means going back to first principles. They don't click through web dashboards, they speak MCP, run CLIs, and use SSH. Getting a machine should be as simple as pointing an agent at a command, like `ssh try.vers.sh`, and letting it figure out the rest.
+
+Agents also use compute nothing like humans do. Instead of keeping one persistent server around, they spin up tens or hundreds of VMs on demand, whether to shard hundreds of thousands of tests across a fleet for a feedback loop that takes seconds instead of an hour, or to try ideas and benchmark them in parallel. Because agents work by trying things, they need direct control over machine state: checkpointing a configured VM, branching it to test five approaches at once, and rolling back the four that fail.
+
+An agent is autonomous and untrusted at the same time, so the isolation has to hold even when the guest has root on its own machine. And the limits have to match its pace. Agents retry, fan out, and never sleep, so quotas and pricing built for human speed get in the way.
+
+Agents have gotten powerful enough to deserve great tools.
