@@ -1,6 +1,6 @@
 ---
 title: 'cloud for agents from first principles'
-date: 2026-11-24
+date: 2026-12-07
 description: 'An Einstein-level model with no tools is useless.'
 draft: false
 cover: '/images/cloud-for-agents-cover.webp'
