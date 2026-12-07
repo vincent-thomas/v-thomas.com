@@ -11,7 +11,7 @@ An Einstein-level model with no tools is useless. It can reason about anything a
 
 ## The timing
 
-A few years ago agents couldn't do much with a computer even if you gave them one. Now they plan, write code, run it, read the errors, and try again for hours. The models got exponentially better in every way. The infrastructure underneath hasn't kept up.
+A few years ago, agents couldn't do much with a computer even if you gave them one. Now they plan, write code, run it, read the errors, and try again for hours, while the infrastructure under them hasn't changed much.
 
 We have agents that could do a lot more, running on a stack that was designed for a person clicking around in a console. Far from ideal\.\.\.
 
@@ -27,8 +27,8 @@ The agent is smart enough for the task, but it gets stuck on the environment. Gi
 
 Most of the cloud wasn't designed so much as inherited, layer by layer, for a human sitting in front of a console. Designing the right interface for an entirely new kind of compute consumer requires going back to first principles. Agents don't click through web dashboards; they speak MCP, run CLIs, and use SSH. Getting onboarded and putting compute to work should be as simple as pointing an agent at a command, like `ssh try.vers.sh`, and letting it figure out the rest.
 
-Once connected, agents use infrastructure nothing like humans do. They don't want a single persistent server kept around; they need hundreds of environments spun up simultaneously for seconds or minutes at a time. Because agents work by trying things, they also need direct control over machine state, the ability to checkpoint an entire environment, branch it to test five approaches in parallel, and cleanly roll back the four that fail.
+Once connected, agents use infrastructure nothing like humans do. They don't want a single persistent server kept around; they need hundreds of environments spun up simultaneously for seconds or minutes at a time. Because agents work by trying things, they also need direct control over machine state: the ability to checkpoint an entire environment, branch it to test five approaches in parallel, and cleanly roll back the four that fail.
 
 Supporting that workflow means rethinking both safety and scale. An agent is autonomous and untrusted at the same time, so it needs a real machine with isolation built around that reality, not a restricted, smaller box. And the guardrails have to match its pace: agents retry, fan out, and never sleep, which means quotas and pricing built for human speed only get in the way.
 
-Build compute up from agents' needs and you end up somewhere very different from today's cloud. Not because the old one is bad, but because it was built for a different user, and that user is about to stop being the main one. Agents are going to do a huge share of the world's software work. The models will keep getting smarter either way, but intelligence without the right environment hits a ceiling fast. Agents have gotten powerful enough to deserve great tools.
+Build compute up from agents needs and you end up somewhere very different from todays cloud. Not because the old one is bad, but because it was built for a different user, and that user is about to stop being the main one. Agents are going to do a huge share of the world's software work. The models will keep getting smarter either way, but intelligence without the right environment hits a ceiling fast. Agents have gotten powerful enough to deserve great tools.
