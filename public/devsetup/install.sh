@@ -9,8 +9,14 @@ if ! command -v git >/dev/null 2>&1; then
   exit 1
 fi
 
-# 1. Clone devroot if not already present
-if [ ! -d "$DEVROOT/.git" ]; then
+if [ -d "$DEVROOT/.git" ]; then
+  if git -C "$DEVROOT" diff --quiet && git -C "$DEVROOT" diff --cached --quiet; then
+    git -C "$DEVROOT" pull --ff-only || true
+  fi
+elif [ -e "$DEVROOT" ] && [ -n "$(ls -A "$DEVROOT" 2>/dev/null)" ]; then
+  echo "devsetup: $DEVROOT exists and is not a git repository" >&2
+  exit 1
+else
   if command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
     gh repo clone "$USER_OWNER/devroot" "$DEVROOT"
   else
@@ -18,14 +24,12 @@ if [ ! -d "$DEVROOT/.git" ]; then
   fi
 fi
 
-# 2. Run devroot setup (exit 3 means an optional private checkout like vault was skipped)
 rc=0
 "$DEVROOT/scripts/setup" --user "$USER_OWNER" -y || rc=$?
 if [ "$rc" -ne 0 ] && [ "$rc" -ne 3 ]; then
   exit "$rc"
 fi
 
-# 3. Apply dotfiles & install tools
-if [ -x "$DEVROOT/dotfiles/install.sh" ]; then
-  "$DEVROOT/dotfiles/install.sh"
+if [ -f "$DEVROOT/dotfiles/install.sh" ]; then
+  bash "$DEVROOT/dotfiles/install.sh"
 fi
