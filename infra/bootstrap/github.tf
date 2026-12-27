@@ -24,3 +24,11 @@ resource "github_actions_variable" "ci" {
   variable_name = each.key
   value         = each.value
 }
+
+resource "github_actions_secret" "cloudflare_api_token" {
+  count = var.cloudflare_zone_name != "" ? 1 : 0
+
+  repository  = local.github_repo
+  secret_name = "CLOUDFLARE_API_TOKEN"
+  value       = cloudflare_api_token.github_dns[0].value
+}

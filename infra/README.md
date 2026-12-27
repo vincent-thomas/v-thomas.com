@@ -2,7 +2,7 @@
 
 This directory contains two Terraform root modules for the site's Google Cloud Run infrastructure:
 
-- `infra/bootstrap/` — one-time project and GitHub Actions bootstrap (run locally as a project admin): GCS state bucket, GitHub Actions deploy service account, least-privilege IAM bindings, Workload Identity Federation (OIDC), and GitHub Actions repository variables (`integrations/github`).
+- `infra/bootstrap/` — one-time project and GitHub Actions bootstrap (run locally as a project admin): GCS state bucket, GitHub Actions deploy service account, least-privilege IAM bindings, Workload Identity Federation (OIDC), a scoped Cloudflare DNS API token (`cloudflare_api_token`), and GitHub Actions repository variables + `CLOUDFLARE_API_TOKEN` secret (`integrations/github`).
 - `infra/` — application infrastructure (run by GitHub Actions on every push to `main`): required GCP APIs, Artifact Registry Docker repository (with cleanup policies for old untagged and `pr-*` images), zero-privilege Cloud Run runtime service account (`v-thomas-com-run`), Cloud Run v2 service (`v-thomas-com`), public `roles/run.invoker` IAM, optional Cloud Run custom domain mapping (`domain_name`), and optional Cloudflare DNS records (`infra/dns.tf`) for both Google Search Console TXT verification and Cloud Run domain mapping (`A`/`AAAA` for apex, `CNAME` for subdomains, `proxied = false`).
 
 Keeping bootstrap separate from `infra/` lets GitHub Actions stay least-privilege (no project-wide IAM admin, WIF admin, or GitHub variable write permissions in CI).
@@ -31,8 +31,6 @@ Prerequisites: a GCP project with billing enabled, `gcloud` authenticated as a p
 
 Cloud Run domain mapping is supported in `asia-east1`, `asia-northeast1`, `asia-southeast1`, `europe-north1`, `europe-west1`, `europe-west4`, `us-central1`, `us-east1`, `us-east4`, and `us-west1`.
 
-Ensure the GitHub repository secret `CLOUDFLARE_API_TOKEN` has `Zone:Zone:Read` and `Zone:DNS:Edit` permissions on your zone.
-
 Set both variables in `infra/bootstrap/terraform.tfvars`:
 
 ```hcl
@@ -40,7 +38,14 @@ cloudflare_zone_name = "v-thomas.com"
 domain_name          = "v-thomas.com"
 ```
 
-Run `mise run bootstrap:apply`, then deploy `main`. Terraform automatically:
+Export a parent Cloudflare bootstrap token (created from Cloudflare's **Create Additional Tokens** template with **User → API Tokens → Edit** plus **Zone → Zone → Read** on `v-thomas.com`), then run `mise run bootstrap:apply`:
+
+```sh
+export CLOUDFLARE_API_TOKEN="..."
+mise run bootstrap:apply
+```
+
+`infra/bootstrap/` creates a least-privilege Cloudflare API token scoped strictly to `Zone Read` + `DNS Write` on `v-thomas.com` and writes it to the `CLOUDFLARE_API_TOKEN` GitHub Actions secret. Then deploy `main`, where `infra/` automatically:
 1. Enables `siteverification.googleapis.com` and requests a DNS TXT token for the CI service account via `data.google_site_verification_token`.
 2. Publishes the TXT verification record on Cloudflare and waits 20s for DNS propagation.
 3. Verifies ownership of `v-thomas.com` via `google_site_verification_web_resource` (no Search Console UI required).
