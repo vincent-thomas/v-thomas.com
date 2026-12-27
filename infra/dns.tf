@@ -32,20 +32,30 @@ locals {
 }
 
 data "cloudflare_zones" "site" {
-  count  = var.cloudflare_zone_name != "" ? 1 : 0
+  count  = local.manage_cloudflare_dns ? 1 : 0
   name   = var.cloudflare_zone_name
   status = "active"
 }
 
+data "google_site_verification_token" "site" {
+  count = local.manage_cloudflare_dns ? 1 : 0
+
+  type                = "INET_DOMAIN"
+  identifier          = var.cloudflare_zone_name
+  verification_method = "DNS_TXT"
+
+  depends_on = [google_project_service.apis["siteverification.googleapis.com"]]
+}
+
 resource "cloudflare_dns_record" "google_site_verification" {
-  count = var.cloudflare_zone_name != "" && var.google_site_verification_token != "" ? 1 : 0
+  count = local.manage_cloudflare_dns ? 1 : 0
 
   zone_id = data.cloudflare_zones.site[0].result[0].id
   name    = var.cloudflare_zone_name
   type    = "TXT"
-  content = "\"${var.google_site_verification_token}\""
+  content = "\"${data.google_site_verification_token.site[0].token}\""
   ttl     = 1
-  comment = "Google Search Console domain verification for Cloud Run"
+  comment = "Google Site Verification for Cloud Run (${var.service_name})"
 
   lifecycle {
     precondition {
@@ -53,6 +63,30 @@ resource "cloudflare_dns_record" "google_site_verification" {
       error_message = "Expected exactly one active Cloudflare zone named ${var.cloudflare_zone_name}."
     }
   }
+}
+
+resource "time_sleep" "wait_for_verification_dns" {
+  count = local.manage_cloudflare_dns ? 1 : 0
+
+  create_duration = "20s"
+
+  triggers = {
+    record_id = cloudflare_dns_record.google_site_verification[0].id
+    content   = cloudflare_dns_record.google_site_verification[0].content
+  }
+}
+
+resource "google_site_verification_web_resource" "site" {
+  count = local.manage_cloudflare_dns ? 1 : 0
+
+  site {
+    type       = "INET_DOMAIN"
+    identifier = var.cloudflare_zone_name
+  }
+
+  verification_method = "DNS_TXT"
+
+  depends_on = [time_sleep.wait_for_verification_dns]
 }
 
 resource "cloudflare_dns_record" "cloud_run" {

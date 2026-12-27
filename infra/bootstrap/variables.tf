@@ -76,7 +76,7 @@ variable "domain_name" {
 }
 
 variable "cloudflare_zone_name" {
-  description = "Optional Cloudflare DNS zone name (e.g. v-thomas.com) for managing Cloud Run DNS and Google Search Console verification records."
+  description = "Optional Cloudflare DNS zone name (e.g. v-thomas.com) for automatic Google Site Verification and Cloud Run DNS records."
   type        = string
   default     = ""
   nullable    = false
@@ -87,20 +87,5 @@ variable "cloudflare_zone_name" {
       can(regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.cloudflare_zone_name))
     )
     error_message = "The Cloudflare zone name must be empty or a lowercase fully qualified domain name, such as v-thomas.com."
-  }
-}
-
-variable "google_site_verification_token" {
-  description = "Optional Google Search Console TXT verification token (e.g. google-site-verification=...) published to Cloudflare DNS."
-  type        = string
-  default     = ""
-  nullable    = false
-
-  validation {
-    condition = (
-      var.google_site_verification_token == "" ||
-      can(regex("^google-site-verification=[A-Za-z0-9_-]+$", var.google_site_verification_token))
-    )
-    error_message = "google_site_verification_token must be empty or start with 'google-site-verification='."
   }
 }

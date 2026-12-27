@@ -18,6 +18,7 @@ resource "google_project_service" "apis" {
     "artifactregistry.googleapis.com",
     "iam.googleapis.com",
     "run.googleapis.com",
+    "siteverification.googleapis.com",
   ])
 
   project            = var.gcp_project_id
@@ -141,6 +142,8 @@ resource "google_cloud_run_domain_mapping" "site" {
   spec {
     route_name = google_cloud_run_v2_service.site.name
   }
+
+  depends_on = [google_site_verification_web_resource.site]
 
   lifecycle {
     precondition {

@@ -70,7 +70,6 @@ jobs:
           CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
           CLOUD_RUN_DOMAIN: ${{ vars.CLOUD_RUN_DOMAIN }}
           CLOUDFLARE_ZONE_NAME: ${{ vars.CLOUDFLARE_ZONE_NAME }}
-          GOOGLE_SITE_VERIFICATION_TOKEN: ${{ vars.GOOGLE_SITE_VERIFICATION_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
         run: mise run tf:bootstrap
@@ -228,7 +227,6 @@ jobs:
           CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
           CLOUD_RUN_DOMAIN: ${{ vars.CLOUD_RUN_DOMAIN }}
           CLOUDFLARE_ZONE_NAME: ${{ vars.CLOUDFLARE_ZONE_NAME }}
-          GOOGLE_SITE_VERIFICATION_TOKEN: ${{ vars.GOOGLE_SITE_VERIFICATION_TOKEN }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
           IMAGE_URI: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}@${{ steps.build_prod.outputs.digest }}

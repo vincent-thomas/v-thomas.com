@@ -33,15 +33,18 @@ Cloud Run domain mapping is supported in `asia-east1`, `asia-northeast1`, `asia-
 
 Ensure the GitHub repository secret `CLOUDFLARE_API_TOKEN` has `Zone:Zone:Read` and `Zone:DNS:Edit` permissions on your zone.
 
-1. Get your `google-site-verification=...` token from Google Search Console (`gcloud domains verify v-thomas.com` or the Search Console UI).
-2. Publish the TXT verification record via Terraform by setting these in `infra/bootstrap/terraform.tfvars`:
-   ```hcl
-   cloudflare_zone_name           = "v-thomas.com"
-   google_site_verification_token = "google-site-verification=..."
-   ```
-   Run `mise run bootstrap:apply`, then run the `main` workflow (or `mise run tf:apply`).
-3. Click **Verify** in Google Search Console, and add `github-deploy@<project-id>.iam.gserviceaccount.com` as a verified owner of the domain property.
-4. Enable the Cloud Run domain mapping and DNS records by adding `domain_name = "v-thomas.com"` (or `"new.v-thomas.com"` first to test before cutover) to `infra/bootstrap/terraform.tfvars`, running `mise run bootstrap:apply`, and deploying `main`. Terraform creates the Cloud Run domain mapping and the matching Cloudflare DNS records (`proxied = false`) so Google Cloud Run provisions and renews TLS automatically.
+Set both variables in `infra/bootstrap/terraform.tfvars`:
+
+```hcl
+cloudflare_zone_name = "v-thomas.com"
+domain_name          = "v-thomas.com"
+```
+
+Run `mise run bootstrap:apply`, then deploy `main`. Terraform automatically:
+1. Enables `siteverification.googleapis.com` and requests a DNS TXT token for the CI service account via `data.google_site_verification_token`.
+2. Publishes the TXT verification record on Cloudflare and waits 20s for DNS propagation.
+3. Verifies ownership of `v-thomas.com` via `google_site_verification_web_resource` (no Search Console UI required).
+4. Creates `google_cloud_run_domain_mapping` and the matching Cloudflare DNS records (`A`/`AAAA` for apex or `CNAME` for subdomains, `proxied = false`) so Google Cloud Run provisions and renews TLS automatically.
 
 ## Local usage
 
