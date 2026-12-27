@@ -3,9 +3,6 @@ dist/
 # generated types
 .astro/
 
-# Cloudflare Wrangler working data
-.wrangler/
-
 # dependencies
 node_modules/
 
@@ -33,6 +30,8 @@ pnpm-debug.log*
 *.tfplan
 *.tfvars
 !*.tfvars.example
+infra/backend.hcl
+!infra/backend.hcl.example
 .terraform.tfstate.lock.info
 crash.log
 crash.*.log

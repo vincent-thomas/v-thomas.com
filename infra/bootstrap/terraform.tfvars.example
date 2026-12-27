@@ -1,0 +1,3 @@
+gcp_project_id = "my-gcp-project-id"
+gcp_region     = "europe-west1"
+# domain_name  = "v-thomas.com" # Uncomment once domain ownership is verified in Google Search Console

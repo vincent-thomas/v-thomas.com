@@ -1,0 +1,17 @@
+.astro/
+.git/
+.github/
+.idea/
+dist/
+infra/
+node_modules/
+scripts/
+.DS_Store
+.env
+.env.*
+Dockerfile
+.dockerignore
+README.md
+AGENTS.md
+CLAUDE.md
+mise.toml
