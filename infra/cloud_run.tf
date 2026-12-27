@@ -110,11 +110,13 @@ resource "google_cloud_run_v2_service" "site" {
   }
 
   lifecycle {
+    # Do not ignore template[0].revision: PR preview deploys (`gcloud run deploy --tag`)
+    # pin an explicit revision name on the service template, and preserving it in
+    # Terraform updates causes Cloud Run to reject template changes with HTTP 409.
     ignore_changes = [
       client,
       client_version,
       template[0].containers[0].image,
-      template[0].revision,
       traffic,
     ]
   }
