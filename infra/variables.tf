@@ -58,7 +58,7 @@ variable "initial_image" {
 variable "max_instance_count" {
   description = "Maximum number of Cloud Run container instances."
   type        = number
-  default     = 10
+  default     = 1
   nullable    = false
 
   validation {
