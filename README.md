@@ -47,3 +47,13 @@ Manage the background server with `bun astro dev status`, `bun astro dev logs`, 
 bun run build   # Build production output into dist/
 bun run preview # Preview the production build (drafts excluded)
 ```
+
+## Deployment
+
+The site is packaged as a static Nginx container (`Dockerfile`) and deployed to Google Cloud Run. Infrastructure is managed with Terraform in `infra/`; see `infra/README.md` for GCP setup, Workload Identity Federation, custom domain mapping, and CI configuration.
+
+To build and preview the production container locally:
+
+```sh
+mise run docker:preview
+```

@@ -1,6 +1,5 @@
 [tools]
 bun = "latest"
-"npm:wrangler" = "latest"
 terraform = "1.16.0"
 
 [tasks.install]
@@ -18,42 +17,140 @@ run = "bun x astro dev"
 depends = ["build"]
 run = "bun x astro preview"
 
+[tasks."docker:build"]
+description = "Build the Cloud Run container image locally"
+run = "docker build -t v-thomas-com:local ."
+
+[tasks."docker:preview"]
+depends = ["docker:build"]
+description = "Run the production container image locally on http://localhost:8080"
+run = "docker run --rm -p 8080:8080 v-thomas-com:local"
+
+[tasks."bootstrap:init"]
+description = "Initialize the one-time GCP and GitHub bootstrap Terraform module"
+run = "terraform -chdir=infra/bootstrap init -input=false"
+
+[tasks."bootstrap:plan"]
+depends = ["bootstrap:init"]
+description = "Plan the GCP and GitHub bootstrap resources"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -z "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null 2>&1; then
+  export GITHUB_TOKEN="$(gh auth token)"
+fi
+
+terraform -chdir=infra/bootstrap plan
+'''
+
+[tasks."bootstrap:apply"]
+depends = ["bootstrap:init"]
+description = "Apply the GCP and GitHub bootstrap resources (GCS state bucket, WIF, deploy SA, GitHub variables)"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -z "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null 2>&1; then
+  export GITHUB_TOKEN="$(gh auth token)"
+fi
+
+terraform -chdir=infra/bootstrap apply
+'''
 
 [tasks."tf:init"]
-description = "Generates an execution plan for Terraform"
-run = "terraform -chdir=infra init -input=false"
+description = "Initialize Terraform with the GCS state backend"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [ -n "${TF_STATE_BUCKET:-}" ]; then
+  terraform -chdir=infra init -input=false -backend-config="bucket=${TF_STATE_BUCKET}"
+elif [ -f infra/backend.hcl ]; then
+  terraform -chdir=infra init -input=false -backend-config=backend.hcl
+else
+  echo "Set TF_STATE_BUCKET or create infra/backend.hcl (see infra/backend.hcl.example)" >&2
+  exit 1
+fi
+'''
 
 [tasks."tf:plan"]
 depends = ["tf:init"]
-description = "Generates an execution plan for Terraform"
+description = "Generate an execution plan for Terraform"
 run = "terraform -chdir=infra plan"
+
+[tasks."tf:apply"]
+depends = ["tf:init"]
+description = "Apply Terraform-managed infrastructure"
+run = "terraform -chdir=infra apply"
 
 [tasks."tf:destroy"]
 depends = ["tf:init"]
 description = "Destroy Terraform-managed infrastructure"
 run = "terraform -chdir=infra destroy"
 
-[tasks."ci:deploy"]
-depends = ["build", "tf:init"]
-description = "Deploy the site and reconcile its Cloudflare infrastructure"
+[tasks."tf:bootstrap"]
+depends = ["tf:init"]
+description = "Ensure the Artifact Registry repository exists before pushing images"
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [ -z "${TF_CONFIG:-}" ]; then
-  echo "TF_CONFIG is required" >&2
-  exit 1
+if [ -n "${GCP_PROJECT_ID:-}" ]; then
+  export TF_VAR_gcp_project_id="$GCP_PROJECT_ID"
+fi
+if [ -n "${GCP_REGION:-}" ]; then
+  export TF_VAR_gcp_region="$GCP_REGION"
+fi
+if [ -n "${CLOUD_RUN_SERVICE:-}" ]; then
+  export TF_VAR_service_name="$CLOUD_RUN_SERVICE"
+fi
+if [ -n "${CLOUD_RUN_DOMAIN:-}" ]; then
+  export TF_VAR_domain_name="$CLOUD_RUN_DOMAIN"
 fi
 
-deploy_tfvars="$(mktemp)"
-trap 'rm -f "$deploy_tfvars"' EXIT
-printf '%s\n' "$TF_CONFIG" > "$deploy_tfvars"
+if ! terraform -chdir=infra state show google_artifact_registry_repository.site >/dev/null 2>&1; then
+  echo "Bootstrapping Terraform Artifact Registry repository"
+  terraform -chdir=infra apply -input=false -auto-approve \
+    -target=google_artifact_registry_repository.site
+fi
+'''
 
-if ! terraform -chdir=infra state show cloudflare_worker.site >/dev/null 2>&1; then
-  echo "Bootstrapping Terraform Worker resource"
-  terraform -chdir=infra apply -input=false -auto-approve -target=cloudflare_worker.site -var-file="$deploy_tfvars"
+[tasks."ci:deploy"]
+depends = ["tf:init"]
+description = "Reconcile GCP infrastructure and deploy the container image to Cloud Run"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${GCP_PROJECT_ID:?GCP_PROJECT_ID is required}"
+: "${GCP_REGION:?GCP_REGION is required}"
+
+SERVICE_NAME="${CLOUD_RUN_SERVICE:-v-thomas-com}"
+
+export TF_VAR_gcp_project_id="$GCP_PROJECT_ID"
+export TF_VAR_gcp_region="$GCP_REGION"
+export TF_VAR_service_name="$SERVICE_NAME"
+export TF_VAR_domain_name="${CLOUD_RUN_DOMAIN:-}"
+
+if [ -z "${IMAGE_URI:-}" ]; then
+  if ! terraform -chdir=infra state show google_artifact_registry_repository.site >/dev/null 2>&1; then
+    echo "Bootstrapping Terraform Artifact Registry repository"
+    terraform -chdir=infra apply -input=false -auto-approve \
+      -target=google_artifact_registry_repository.site
+  fi
+
+  image_tag="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
+  IMAGE_URI="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${SERVICE_NAME}/${SERVICE_NAME}:${image_tag}"
+  docker buildx build --platform linux/amd64 --push -t "$IMAGE_URI" .
 fi
 
-wrangler deploy
-terraform -chdir=infra apply -input=false -auto-approve -var-file="$deploy_tfvars"
+terraform -chdir=infra apply -input=false -auto-approve \
+  -var="initial_image=${IMAGE_URI}"
+
+gcloud run deploy "$SERVICE_NAME" \
+  --project="$GCP_PROJECT_ID" \
+  --region="$GCP_REGION" \
+  --image="$IMAGE_URI" \
+  --quiet
 '''

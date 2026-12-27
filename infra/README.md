@@ -1,71 +1,61 @@
 # Infrastructure
 
-This directory is the root Terraform module for the site's Cloudflare infrastructure.
+This directory contains two Terraform root modules for the site's Google Cloud Run infrastructure:
 
-The Cloudflare provider reads its API token from `CLOUDFLARE_API_TOKEN`. Create a scoped API token with `Workers Scripts: Edit` permission, then export it before running Terraform:
+- `infra/bootstrap/` — one-time project and GitHub Actions bootstrap (run locally as a project admin): GCS state bucket, GitHub Actions deploy service account, least-privilege IAM bindings, Workload Identity Federation (OIDC), and GitHub Actions repository variables (`integrations/github`).
+- `infra/` — application infrastructure (run by GitHub Actions on every push to `main`): required GCP APIs, Artifact Registry Docker repository (with cleanup policies for old untagged and `pr-*` images), zero-privilege Cloud Run runtime service account (`v-thomas-com-run`), Cloud Run v2 service (`v-thomas-com`), public `roles/run.invoker` IAM, and optional custom domain mapping (`domain_name`).
 
-```sh
-export CLOUDFLARE_API_TOKEN="..."
-```
+Keeping bootstrap separate from `infra/` lets GitHub Actions stay least-privilege (no project-wide IAM admin, WIF admin, or GitHub variable write permissions in CI).
 
-Copy the example variables and replace the account ID with the ID shown on your Cloudflare account overview:
+Container image releases and traffic routing are owned by `gcloud run deploy` so pushes to `main` shift 100% of production traffic to the newest image while preserving active PR preview revision tags (`pr-<number>`). Closed PRs automatically have their preview tags removed by `.github/workflows/preview-cleanup.yml`.
 
-```sh
-cp terraform.tfvars.example terraform.tfvars
-```
+## One-time GCP & GitHub bootstrap
 
-The module creates a `v-thomas-com` Worker and attaches `new.v-thomas.com` as its custom domain. Wrangler owns Worker versions and deployments, including uploading the Astro build from `../dist`. Override `worker_name` or `worker_domain` in `terraform.tfvars` if needed.
+Prerequisites: a GCP project with billing enabled, `gcloud` authenticated as a project admin, and `gh` authenticated to the GitHub repository (or `GITHUB_TOKEN` exported).
 
-Cloudflare creates the custom domain's DNS record and TLS certificate. The hostname must belong to an active zone in the same account and must not already have a CNAME record.
+1. Authenticate Application Default Credentials:
+   ```sh
+   gcloud auth application-default login
+   ```
+2. Configure your project ID and region (region must support Cloud Run domain mapping if you plan to set `domain_name`):
+   ```sh
+   cp infra/bootstrap/terraform.tfvars.example infra/bootstrap/terraform.tfvars
+   ```
+3. Apply the bootstrap module:
+   ```sh
+   mise run bootstrap:apply
+   ```
+   This declaratively creates the GCS Terraform state bucket (`<gcp_project_id>-tfstate`), the `github-deploy` service account with least-privilege roles, Workload Identity Federation restricted to `vincent-thomas/v-thomas.com`, and all required GitHub Actions repository variables (`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `TF_STATE_BUCKET`, `CLOUD_RUN_SERVICE`, and optionally `CLOUD_RUN_DOMAIN`). No static GCP secrets are needed.
 
-Worker preview URLs are enabled, while the production `workers.dev` route is disabled. Pull requests from branches in this repository upload an isolated version with a stable `pr-<number>` preview alias; they do not change the production deployment. Pushes to `main` first ensure the Worker exists, deploy the production Astro build with Wrangler, and then apply the remaining Terraform infrastructure. This ordering ensures the Worker has a deployment before Terraform attaches its custom domain and makes Terraform authoritative for the final routing configuration.
+## Custom domain mapping
 
-The GitHub repository must define:
+Cloud Run domain mapping is supported in `asia-east1`, `asia-northeast1`, `asia-southeast1`, `europe-north1`, `europe-west1`, `europe-west4`, `us-central1`, `us-east1`, `us-east4`, and `us-west1`.
 
-- Secrets: `CLOUDFLARE_API_TOKEN`, `R2_ACCESS_KEY_ID`, and `R2_SECRET_ACCESS_KEY`.
-- Variables: `CLOUDFLARE_ACCOUNT_ID` and `TF_CONFIG`.
+1. Verify domain ownership in Google Search Console (and add `github-deploy@<project-id>.iam.gserviceaccount.com` as a verified owner so GitHub Actions can manage the mapping).
+2. Set `domain_name = "v-thomas.com"` in `infra/bootstrap/terraform.tfvars` and run `mise run bootstrap:apply` to publish `CLOUD_RUN_DOMAIN` to GitHub Actions, then run the `main` workflow (or `mise run tf:apply`).
+3. Inspect the required DNS records and add them at your DNS provider:
+   ```sh
+   terraform -chdir=infra output domain_mapping_records
+   ```
+   Cloud Run automatically provisions and renews the TLS certificate once DNS resolves.
 
-`TF_CONFIG` must contain valid Terraform variable definitions:
+## Local usage
 
-```hcl
-cloudflare_account_id = "a0cee71ecebb3bd111c29e454aa97f17"
-worker_domain         = "new.v-thomas.com"
-```
-
-Terraform stores production state in the `v-thomas-com-terraform-state` R2 bucket at `production/terraform.tfstate`. The backend uses an adjacent `.tflock` object to prevent concurrent state writes.
-
-Create the bucket before initializing Terraform:
-
-```sh
-wrangler r2 bucket create v-thomas-com-terraform-state
-```
-
-Create an R2 API token scoped to that bucket with Object Read & Write permission. Export its S3 credentials and the R2 endpoint when running Terraform locally:
-
-```sh
-export AWS_ACCESS_KEY_ID="..."
-export AWS_SECRET_ACCESS_KEY="..."
-export AWS_ENDPOINT_URL_S3="https://a0cee71ecebb3bd111c29e454aa97f17.r2.cloudflarestorage.com"
-```
-
-If this module already has local state, migrate it once after creating the bucket:
+Copy the example variable and backend files for `infra/`:
 
 ```sh
-terraform init -migrate-state
+cp infra/terraform.tfvars.example infra/terraform.tfvars
+cp infra/backend.hcl.example infra/backend.hcl
 ```
 
-## Usage
-
-Install the toolchain from the repository root, then run Terraform from this directory:
+Install the toolchain from the repository root, then run Terraform:
 
 ```sh
 mise install
-mise build
-cd infra
-terraform init
-terraform fmt -check
-terraform validate
-terraform plan
+mise run tf:init
+terraform -chdir=infra fmt -check -recursive
+terraform -chdir=infra validate
+mise run tf:plan
 ```
 
-Commit `.terraform.lock.hcl` when providers are added. Never commit state, plan files, or populated `.tfvars` files.
+Commit `.terraform.lock.hcl` files when providers are added or updated. Never commit state, plan files, `backend.hcl`, or populated `.tfvars` files.

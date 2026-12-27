@@ -1,28 +1,68 @@
-variable "cloudflare_account_id" {
-  description = "Cloudflare account ID that owns the Worker."
+variable "gcp_project_id" {
+  description = "Google Cloud project ID that owns the Cloud Run service and Artifact Registry repository."
   type        = string
   nullable    = false
 
   validation {
-    condition     = can(regex("^[0-9a-f]{32}$", var.cloudflare_account_id))
-    error_message = "The Cloudflare account ID must be a 32-character lowercase hexadecimal string."
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.gcp_project_id))
+    error_message = "The GCP project ID must be 6-30 characters of lowercase letters, digits, and hyphens, starting with a letter and ending with a letter or digit."
   }
 }
 
-variable "worker_name" {
-  description = "Name of the Cloudflare Worker."
+variable "gcp_region" {
+  description = "Google Cloud region for Cloud Run and Artifact Registry."
   type        = string
-  default     = "v-thomas-com"
-  nullable    = false
-}
-
-variable "worker_domain" {
-  description = "Custom domain routed to the Cloudflare Worker."
-  type        = string
+  default     = "europe-west1"
   nullable    = false
 
   validation {
-    condition     = can(regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.worker_domain))
-    error_message = "The Worker domain must be a non-empty lowercase fully qualified domain name, such as new.v-thomas.com."
+    condition     = can(regex("^[a-z]+-[a-z]+[0-9]+$", var.gcp_region))
+    error_message = "The GCP region must be a valid region identifier, such as europe-west1 or us-central1."
+  }
+}
+
+variable "service_name" {
+  description = "Name of the Cloud Run service and Artifact Registry Docker repository."
+  type        = string
+  default     = "v-thomas-com"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z](?:[a-z0-9-]{0,24}[a-z0-9])?$", var.service_name))
+    error_message = "The service name must be 2-26 characters of lowercase letters, digits, and hyphens, starting with a letter and ending with a letter or digit."
+  }
+}
+
+variable "domain_name" {
+  description = "Optional custom domain mapped to the Cloud Run service (leave empty to use only the *.run.app URL)."
+  type        = string
+  default     = ""
+  nullable    = false
+
+  validation {
+    condition = (
+      var.domain_name == "" ||
+      can(regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.domain_name))
+    )
+    error_message = "The domain name must be empty or a lowercase fully qualified domain name, such as v-thomas.com."
+  }
+}
+
+variable "initial_image" {
+  description = "Container image used when first creating the Cloud Run service. Subsequent releases are deployed with gcloud run deploy."
+  type        = string
+  default     = "us-docker.pkg.dev/cloudrun/container/hello"
+  nullable    = false
+}
+
+variable "max_instance_count" {
+  description = "Maximum number of Cloud Run container instances."
+  type        = number
+  default     = 10
+  nullable    = false
+
+  validation {
+    condition     = var.max_instance_count >= 1 && floor(var.max_instance_count) == var.max_instance_count
+    error_message = "max_instance_count must be an integer greater than or equal to 1."
   }
 }

@@ -6,6 +6,10 @@ on:
       - main
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -16,14 +20,68 @@ jobs:
     permissions:
       contents: read
       deployments: write
+      id-token: write
       pull-requests: write
 
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
 
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Validate container build (fork PR)
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name != github.repository
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha
+
+      - name: Authenticate to Google Cloud
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository)
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository)
+        uses: google-github-actions/setup-gcloud@v3
+
       - name: Set up mise
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: jdx/mise-action@v4
+
+      - name: Bootstrap Artifact Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
+          CLOUD_RUN_DOMAIN: ${{ vars.CLOUD_RUN_DOMAIN }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+        run: mise run tf:bootstrap
+
+      - name: Log in to Artifact Registry
+        if: >-
+          (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+          (github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          GCP_REGION: ${{ vars.GCP_REGION }}
+        run: >-
+          gcloud auth print-access-token |
+          docker login -u oauth2accesstoken --password-stdin "https://${GCP_REGION}-docker.pkg.dev"
 
       - name: Set preview site URL
         id: preview_site
@@ -31,42 +89,96 @@ jobs:
           github.event_name == 'pull_request' &&
           github.event.pull_request.head.repo.full_name == github.repository
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          PREVIEW_ALIAS: pr-${{ github.event.pull_request.number }}
-        run: node scripts/preview-site-url.mjs
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
+          PREVIEW_TAG: pr-${{ github.event.pull_request.number }}
+        run: |
+          if ! service_url="$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
+            --project="$GCP_PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --format='value(status.url)' 2>/dev/null)" || [ -z "$service_url" ]; then
+            echo "Cloud Run service ${CLOUD_RUN_SERVICE} does not exist yet; skipping preview deploy and running build check only."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "available=true" >> "$GITHUB_OUTPUT"
+          SERVICE_URL="$service_url" node scripts/preview-site-url.mjs
 
-      - name: Build
-        if: github.event_name == 'pull_request'
-        env:
-          SITE_URL: ${{ steps.preview_site.outputs.url }}
-        run: mise build
+      - name: Validate container build (before first production deploy)
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          steps.preview_site.outputs.available == 'false'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha
 
-      - name: Upload preview
+      - name: Build and push preview image
+        id: build_preview
+        if: >-
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          steps.preview_site.outputs.available == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: >-
+            ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}:pr-${{ github.event.pull_request.number }}
+          build-args: |
+            SITE_URL=${{ steps.preview_site.outputs.url }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Deploy preview revision
         id: preview
         if: >-
           github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository
-        uses: cloudflare/wrangler-action@v4
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          gitHubToken: ${{ github.token }}
-          packageManager: bun
-          command: >-
-            versions upload
-            --preview-alias pr-${{ github.event.pull_request.number }}
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          steps.preview_site.outputs.available == 'true'
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
+          PREVIEW_TAG: pr-${{ github.event.pull_request.number }}
+          IMAGE_URI: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}@${{ steps.build_preview.outputs.digest }}
+        run: |
+          gcloud run deploy "$CLOUD_RUN_SERVICE" \
+            --project="$GCP_PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --image="$IMAGE_URI" \
+            --no-traffic \
+            --tag="$PREVIEW_TAG" \
+            --quiet
+
+          preview_url="$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
+            --project="$GCP_PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --format=json | node -e '
+              const fs = require("node:fs");
+              const svc = JSON.parse(fs.readFileSync(0, "utf8"));
+              const entry = (svc.status?.traffic ?? []).find((t) => t.tag === process.env.PREVIEW_TAG);
+              if (!entry?.url) process.exit(1);
+              process.stdout.write(entry.url);
+            ')"
+          echo "url=${preview_url}" >> "$GITHUB_OUTPUT"
 
       - name: Comment preview URL
         if: >-
           github.event_name == 'pull_request' &&
-          github.event.pull_request.head.repo.full_name == github.repository
+          github.event.pull_request.head.repo.full_name == github.repository &&
+          steps.preview_site.outputs.available == 'true'
         uses: actions/github-script@v8
         env:
-          WRANGLER_OUTPUT: ${{ steps.preview.outputs.command-output }}
+          PREVIEW_URL: ${{ steps.preview.outputs.url }}
         with:
           script: |
-            const marker = '<!-- cloudflare-preview -->';
+            const marker = '<!-- cloud-run-preview -->';
             const comments = await github.paginate(github.rest.issues.listComments, {
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -81,25 +193,37 @@ jobs:
               return;
             }
 
-            const match = process.env.WRANGLER_OUTPUT?.match(
-              /Version Preview Alias URL:\s*(https:\/\/[A-Za-z0-9.-]+)/
-            );
-            if (!match) throw new Error('Wrangler did not return a preview alias URL.');
+            const url = process.env.PREVIEW_URL?.trim();
+            if (!url) throw new Error('Cloud Run did not return a preview tag URL.');
 
             await github.rest.issues.createComment({
               owner: context.repo.owner,
               repo: context.repo.repo,
               issue_number: context.issue.number,
-              body: `${marker}\n🚀 Preview: ${match[1]}`,
+              body: `${marker}\n🚀 Preview: ${url}`,
             });
+
+      - name: Build and push production image
+        id: build_prod
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}:${{ github.sha }}
+            ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
 
       - name: Deploy production
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
-          TF_CONFIG: ${{ vars.TF_CONFIG }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          AWS_ENDPOINT_URL_S3: https://${{ vars.CLOUDFLARE_ACCOUNT_ID }}.r2.cloudflarestorage.com
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
+          CLOUD_RUN_DOMAIN: ${{ vars.CLOUD_RUN_DOMAIN }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          IMAGE_URI: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}@${{ steps.build_prod.outputs.digest }}
         run: mise run ci:deploy

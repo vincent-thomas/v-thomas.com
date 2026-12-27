@@ -1,39 +1,33 @@
-import { appendFileSync, readFileSync } from 'node:fs';
+import { appendFileSync } from 'node:fs';
 
-const token = process.env.CLOUDFLARE_API_TOKEN;
-const account = process.env.CLOUDFLARE_ACCOUNT_ID;
-const alias = process.env.PREVIEW_ALIAS;
-if (!token || !account || !alias) {
-  throw new Error('Preview site URL requires the Cloudflare account, token, and alias');
+const serviceUrlRaw = process.env.SERVICE_URL?.trim();
+const tag = process.env.PREVIEW_TAG?.trim();
+if (!serviceUrlRaw || !tag) {
+  throw new Error('Preview site URL requires SERVICE_URL and PREVIEW_TAG');
 }
 
-const response = await fetch(
-  `https://api.cloudflare.com/client/v4/accounts/${account}/workers/subdomain`,
-  { headers: { Authorization: `Bearer ${token}` } },
-);
-const payload = await response.json();
-const subdomain = payload?.result?.subdomain;
-if (!response.ok || !payload?.success || !subdomain) {
-  throw new Error(`Could not read the workers.dev subdomain (${response.status})`);
+if (!/^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(tag)) {
+  throw new Error(`Unexpected preview tag: ${tag}`);
 }
 
-const configText = readFileSync('wrangler.jsonc', 'utf8')
-  .replace(/\/\*[\s\S]*?\*\//g, '')
-  .replace(/(^|\s)\/\/.*$/gm, '$1');
-const workerName = JSON.parse(configText).name;
+const serviceUrl = new URL(serviceUrlRaw);
+if (serviceUrl.protocol !== 'https:') {
+  throw new Error(`SERVICE_URL must use https:, got ${serviceUrlRaw}`);
+}
 
-const label = (value, name) => {
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value)) {
-    throw new Error(`Unexpected ${name}: ${value}`);
-  }
-};
-label(alias, 'preview alias');
-label(workerName, 'worker name');
-label(subdomain, 'workers.dev subdomain');
+const [firstLabel, ...restLabels] = serviceUrl.hostname.split('.');
+if (!firstLabel || restLabels.length === 0) {
+  throw new Error(`Unexpected Cloud Run host: ${serviceUrl.hostname}`);
+}
 
-const url = `https://${alias}-${workerName}.${subdomain}.workers.dev`;
-console.log(`Preview site URL: ${url}`);
+const taggedFirstLabel = `${tag}---${firstLabel}`;
+if (taggedFirstLabel.length > 63) {
+  throw new Error(`Preview hostname label exceeds 63 characters: ${taggedFirstLabel}`);
+}
+
+const previewUrl = `https://${taggedFirstLabel}.${restLabels.join('.')}`;
+console.log(`Preview site URL: ${previewUrl}`);
 
 const output = process.env.GITHUB_OUTPUT;
 if (!output) throw new Error('GITHUB_OUTPUT is not set');
-appendFileSync(output, `url=${url}\n`);
+appendFileSync(output, `url=${previewUrl}\n`);
