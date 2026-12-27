@@ -14,5 +14,9 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 8.12.0"
     }
+    time = {
+      source  = "hashicorp/time"
+      version = "~> 0.13.0"
+    }
   }
 }

@@ -1,7 +1,6 @@
 gcp_project_id = "my-gcp-project-id"
 gcp_region     = "europe-west1"
 
-# Uncomment to manage Cloudflare DNS and custom domain mapping via Terraform:
-# cloudflare_zone_name           = "v-thomas.com"
-# google_site_verification_token = "google-site-verification=replace-me"
-# domain_name                    = "v-thomas.com" # Set after Search Console verifies the TXT record
+# Uncomment to verify domain ownership and manage Cloudflare DNS + Cloud Run domain mapping automatically:
+# cloudflare_zone_name = "v-thomas.com"
+# domain_name          = "v-thomas.com"

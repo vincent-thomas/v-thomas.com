@@ -14,7 +14,6 @@ locals {
     },
     var.domain_name != "" ? { CLOUD_RUN_DOMAIN = var.domain_name } : {},
     var.cloudflare_zone_name != "" ? { CLOUDFLARE_ZONE_NAME = var.cloudflare_zone_name } : {},
-    var.google_site_verification_token != "" ? { GOOGLE_SITE_VERIFICATION_TOKEN = var.google_site_verification_token } : {},
   )
 }
 
