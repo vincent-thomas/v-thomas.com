@@ -108,6 +108,12 @@ fi
 if [ -n "${CLOUD_RUN_DOMAIN:-}" ]; then
   export TF_VAR_domain_name="$CLOUD_RUN_DOMAIN"
 fi
+if [ -n "${CLOUDFLARE_ZONE_NAME:-}" ]; then
+  export TF_VAR_cloudflare_zone_name="$CLOUDFLARE_ZONE_NAME"
+fi
+if [ -n "${GOOGLE_SITE_VERIFICATION_TOKEN:-}" ]; then
+  export TF_VAR_google_site_verification_token="$GOOGLE_SITE_VERIFICATION_TOKEN"
+fi
 
 if ! terraform -chdir=infra state show google_artifact_registry_repository.site >/dev/null 2>&1; then
   echo "Bootstrapping Terraform Artifact Registry repository"
@@ -132,6 +138,8 @@ export TF_VAR_gcp_project_id="$GCP_PROJECT_ID"
 export TF_VAR_gcp_region="$GCP_REGION"
 export TF_VAR_service_name="$SERVICE_NAME"
 export TF_VAR_domain_name="${CLOUD_RUN_DOMAIN:-}"
+export TF_VAR_cloudflare_zone_name="${CLOUDFLARE_ZONE_NAME:-}"
+export TF_VAR_google_site_verification_token="${GOOGLE_SITE_VERIFICATION_TOKEN:-}"
 
 if [ -z "${IMAGE_URI:-}" ]; then
   if ! terraform -chdir=infra state show google_artifact_registry_repository.site >/dev/null 2>&1; then
