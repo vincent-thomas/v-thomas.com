@@ -157,4 +157,13 @@ gcloud run deploy "$SERVICE_NAME" \
   --region="$GCP_REGION" \
   --image="$IMAGE_URI" \
   --quiet
+
+# PR previews deploy with --no-traffic, which pins production traffic to a
+# specific revision. Restore 100% of untagged traffic to LATEST while keeping
+# any active pr-* preview tags intact.
+gcloud run services update-traffic "$SERVICE_NAME" \
+  --project="$GCP_PROJECT_ID" \
+  --region="$GCP_REGION" \
+  --to-latest \
+  --quiet
 '''
