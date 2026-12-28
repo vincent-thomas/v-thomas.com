@@ -16,7 +16,7 @@ const cover = post.data.cover && post.data.coverAlt
   : undefined;
 ---
 
-<SiteLayout title={`${post.data.title} — Vincent Thomas`} description={post.data.description} image={cover}>
+<SiteLayout title={`${post.data.title} — Vincent Thomas`} description={post.data.description} image={cover} type="article">
   <main>
     <nav class="post-nav" aria-label="Site navigation"><a href="/">home</a><a href="/posts/">posts</a></nav>
     <article>
