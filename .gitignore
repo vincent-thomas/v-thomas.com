@@ -39,3 +39,7 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+
+# Nix build symlinks
+result
+result-*

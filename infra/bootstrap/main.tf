@@ -3,8 +3,13 @@ locals {
 
   github_deploy_project_roles = toset([
     "roles/artifactregistry.admin",
+    "roles/compute.instanceAdmin.v1",
+    "roles/compute.networkAdmin",
+    "roles/compute.osAdminLogin",
+    "roles/compute.securityAdmin",
     "roles/iam.serviceAccountAdmin",
     "roles/iam.serviceAccountUser",
+    "roles/iap.tunnelResourceAccessor",
     "roles/run.admin",
     "roles/serviceusage.serviceUsageAdmin",
   ])

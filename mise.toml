@@ -27,6 +27,7 @@ description = "Run the production container image locally on http://localhost:80
 run = "docker run --rm -p 8080:8080 v-thomas-com:local"
 
 [tasks."bootstrap:init"]
+hide = true
 description = "Initialize the one-time GCP and GitHub bootstrap Terraform module"
 run = "terraform -chdir=infra/bootstrap init -input=false"
 
@@ -59,6 +60,7 @@ terraform -chdir=infra/bootstrap apply
 '''
 
 [tasks."tf:init"]
+hide = true
 description = "Initialize Terraform with the GCS state backend"
 run = '''
 #!/usr/bin/env bash
@@ -90,6 +92,7 @@ description = "Destroy Terraform-managed infrastructure"
 run = "terraform -chdir=infra destroy"
 
 [tasks."tf:bootstrap"]
+hide = true
 depends = ["tf:init"]
 description = "Ensure the Artifact Registry repository exists before pushing images"
 run = '''
@@ -120,6 +123,7 @@ fi
 '''
 
 [tasks."ci:deploy"]
+hide = true
 depends = ["tf:init"]
 description = "Reconcile GCP infrastructure and deploy the container image to Cloud Run"
 run = '''
@@ -167,3 +171,11 @@ gcloud run services update-traffic "$SERVICE_NAME" \
   --to-latest \
   --quiet
 '''
+
+[tasks."vm:deploy"]
+description = "Reconcile GCP VM Terraform, bootstrap NixOS if needed, and apply the flake"
+run = "bash scripts/vm-deploy.sh"
+
+[tasks."vm:ssh"]
+description = "SSH into the NixOS GCP VM over IAP + OS Login"
+run = 'gcloud compute ssh "${VM_NAME:-nixos-vm}" --project="${GCP_PROJECT_ID:-v-thomas-com}" --zone="${GCP_ZONE:-europe-west1-b}" --tunnel-through-iap'
