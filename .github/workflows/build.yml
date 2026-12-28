@@ -134,6 +134,7 @@ jobs:
             ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}:pr-${{ github.event.pull_request.number }}
           build-args: |
             SITE_URL=${{ steps.preview_site.outputs.url }}
+            NO_INDEX=true
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

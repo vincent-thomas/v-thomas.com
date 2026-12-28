@@ -8,7 +8,9 @@ RUN bun install --frozen-lockfile
 
 COPY . .
 ARG SITE_URL=""
+ARG NO_INDEX=""
 ENV SITE_URL=${SITE_URL}
+ENV NO_INDEX=${NO_INDEX}
 RUN bun run build
 
 FROM nginxinc/nginx-unprivileged:1-alpine AS runtime
