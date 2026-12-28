@@ -17,19 +17,23 @@ gssh() {
     --zone="$GCP_ZONE" \
     --tunnel-through-iap \
     --quiet \
+    --ssh-flag="-oBatchMode=yes" \
+    --ssh-flag="-oStrictHostKeyChecking=accept-new" \
     "$@"
 }
 
 wait_for_ssh() {
-  local extra_flag="${1:-}"
+  local err_log
+  err_log="$(mktemp)"
+  trap 'rm -f "$err_log"' RETURN
   for _ in $(seq 1 40); do
-    if gssh --ssh-flag="-o ConnectTimeout=10" ${extra_flag:+--ssh-flag="$extra_flag"} \
-      --command='true' 2>/dev/null; then
+    if gssh --ssh-flag="-oConnectTimeout=10" --command='true' 2>"$err_log"; then
       return 0
     fi
     sleep 5
   done
-  echo "Timed out waiting for SSH over IAP on ${VM_NAME}." >&2
+  echo "Timed out waiting for SSH over IAP on ${VM_NAME}. Last error:" >&2
+  cat "$err_log" >&2
   return 1
 }
 
@@ -106,7 +110,7 @@ bootstrap_nixos() {
   fi
 
   sleep 15
-  wait_for_ssh "-o StrictHostKeyChecking=accept-new"
+  wait_for_ssh
   gssh --command='nixos-version'
 }
 
