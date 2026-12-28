@@ -25,6 +25,9 @@ export default defineConfig({
   integrations: [markdoc({ allowHTML: true }), sitemap()],
   markdown: {
     processor: satteri({
+      features: {
+        smartPunctuation: { ellipses: false },
+      },
       hastPlugins: [
         {
           name: 'post-heading-links',
