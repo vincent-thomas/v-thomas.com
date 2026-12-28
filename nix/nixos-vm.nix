@@ -155,10 +155,10 @@ in
     script = ''
       set -euo pipefail
       meta="http://169.254.169.254/computeMetadata/v1"
-      project="$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/project/project-id")"
-      token="$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/instance/service-accounts/default/token" | jq -r .access_token)"
+      project="$(curl -fsSL --retry 10 --retry-delay 3 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/project/project-id")"
+      token="$(curl -fsSL --retry 10 --retry-delay 3 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/instance/service-accounts/default/token" | jq -r .access_token)"
       umask 077
-      curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -H "Authorization: Bearer $token" \
+      curl -fsSL --retry 10 --retry-delay 3 --retry-all-errors -H "Authorization: Bearer $token" \
         "https://secretmanager.googleapis.com/v1/projects/$project/secrets/nixos-vm-sops-age-key/versions/latest:access" \
         | jq -r .payload.data | base64 -d > /run/sops-age-key/key.txt
     '';
@@ -244,10 +244,10 @@ in
     script = ''
       set -euo pipefail
       meta="http://169.254.169.254/computeMetadata/v1"
-      project="$(curl -fsSL -H 'Metadata-Flavor: Google' "$meta/project/project-id")"
-      token="$(curl -fsSL -H 'Metadata-Flavor: Google' "$meta/instance/service-accounts/default/token" | jq -r .access_token)"
+      project="$(curl -fsSL --retry 10 --retry-delay 3 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/project/project-id")"
+      token="$(curl -fsSL --retry 10 --retry-delay 3 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/instance/service-accounts/default/token" | jq -r .access_token)"
       umask 077
-      curl -fsSL -H "Authorization: Bearer $token" \
+      curl -fsSL --retry 10 --retry-delay 3 --retry-all-errors -H "Authorization: Bearer $token" \
         "https://secretmanager.googleapis.com/v1/projects/$project/secrets/netbird-setup-key/versions/latest:access" \
         | jq -r .payload.data | base64 -d | tr -d '\r\n' > /run/netbird-setup-key/key
     '';
