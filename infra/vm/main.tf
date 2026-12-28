@@ -222,6 +222,19 @@ resource "google_secret_manager_secret_iam_member" "vm_netbird_secret_accessor" 
   member    = "serviceAccount:${google_service_account.vm.email}"
 }
 
+data "google_secret_manager_secret" "sops_age_key" {
+  secret_id = "nixos-vm-sops-age-key"
+
+  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+}
+
+resource "google_secret_manager_secret_iam_member" "vm_sops_age_key_accessor" {
+  project   = var.gcp_project_id
+  secret_id = data.google_secret_manager_secret.sops_age_key.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.vm.email}"
+}
+
 resource "google_compute_instance" "vm" {
   name                      = var.vm_name
   machine_type              = var.machine_type

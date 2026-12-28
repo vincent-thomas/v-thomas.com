@@ -1,6 +1,6 @@
 keys:
   - &vt_mbp age1d9agr293d46439ajy63arza0qtyqca0uc5surhwvn2sf3f6td3jq0t2umc
-  - &nixos_vm age1cqh5raswpdhx6lg90jx6kk6nxnunrg8tqpt6ylqtug9g4v6zfcqsm4273w
+  - &nixos_vm age1eq459mw34tgtxtshfe89kt57m99hwu406gf5p4fcwq2y2dlapdgqnxqhr6
 
 creation_rules:
   - path_regex: nix/secrets/nixos-vm\.yaml$

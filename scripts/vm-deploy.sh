@@ -68,13 +68,19 @@ bootstrap_nixos() {
     >"$work_dir/iap.log" 2>&1 &
   iap_pid=$!
 
+  local kexec_ready=0
   for _ in $(seq 1 40); do
     kill -0 "$iap_pid" 2>/dev/null || { cat "$work_dir/iap.log" >&2; exit 1; }
     if kexec_ssh 'test -f /etc/NIXOS && command -v nixos-install >/dev/null' 2>/dev/null; then
+      kexec_ready=1
       break
     fi
     sleep 3
   done
+  if [ "$kexec_ready" -ne 1 ]; then
+    echo "Timed out waiting for NixOS kexec installer on ${VM_NAME}." >&2
+    exit 1
+  fi
 
   stream_flake | kexec_ssh 'rm -rf /tmp/flake && mkdir -p /tmp/flake && tar --warning=no-unknown-keyword -xzf - -C /tmp/flake'
 
@@ -82,7 +88,10 @@ bootstrap_nixos() {
     disko_script=\"\$(nix --extra-experimental-features \"nix-command flakes\" build --no-link --print-out-paths \"path:/tmp/flake#nixosConfigurations.${FLAKE_HOST}.config.system.build.diskoScript\")\"
     \"\$disko_script\"
     mkdir -p /mnt/etc/nixos-flake && cp -a /tmp/flake/. /mnt/etc/nixos-flake/
-    nixos-install --root /mnt --no-root-passwd --no-channel-copy --flake \"path:/mnt/etc/nixos-flake#${FLAKE_HOST}\"
+    nixos-install --root /mnt --no-root-passwd --no-channel-copy \
+      --option extra-substituters \"https://cache.numtide.com\" \
+      --option extra-trusted-public-keys \"niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=\" \
+      --flake \"path:/mnt/etc/nixos-flake#${FLAKE_HOST}\"
     sync
     nohup sh -c \"sleep 2 && reboot\" >/dev/null 2>&1 &
   '"

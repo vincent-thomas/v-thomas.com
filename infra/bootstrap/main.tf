@@ -25,6 +25,7 @@ resource "google_project_service" "bootstrap_apis" {
     "cloudresourcemanager.googleapis.com",
     "iam.googleapis.com",
     "iamcredentials.googleapis.com",
+    "secretmanager.googleapis.com",
     "serviceusage.googleapis.com",
     "storage.googleapis.com",
   ])
@@ -108,4 +109,14 @@ resource "google_service_account_iam_member" "github_wif" {
   service_account_id = google_service_account.github_deploy.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/projects/${data.google_project.current.number}/locations/global/workloadIdentityPools/${google_iam_workload_identity_pool.github.workload_identity_pool_id}/attribute.repository/${var.github_repository}"
+}
+
+resource "google_secret_manager_secret" "nixos_vm_sops_age_key" {
+  secret_id = "nixos-vm-sops-age-key"
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.bootstrap_apis["secretmanager.googleapis.com"]]
 }

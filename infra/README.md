@@ -79,7 +79,7 @@ The standalone NixOS VM runs in `europe-west1-b` (`n2-standard-2`, nested KVM en
 
 ### Provisioning & ongoing updates
 
-Export a NetBird admin PAT (`NB_PAT`) and run `mise run bootstrap:apply` once — Terraform creates a dedicated NetBird service user + API token and writes it to the `NB_PAT` GitHub Actions secret (mirroring how `CLOUDFLARE_API_TOKEN` is bootstrapped). Then deploy the VM:
+Export a NetBird admin PAT (`NB_PAT`) and run `mise run bootstrap:apply` once — Terraform creates a dedicated NetBird service user + API token (written to the `NB_PAT` GitHub Actions secret) and the persistent `nixos-vm-sops-age-key` Secret Manager container. Populate `nixos-vm-sops-age-key` once with an `age` keypair (`age-keygen -pq=false`) whose public key is listed as `&nixos_vm` in `.sops.yaml`. Then deploy the VM:
 
 ```sh
 export NB_PAT="..."
@@ -88,4 +88,14 @@ mise run vm:deploy
 
 # Keyless SSH over GCP IAP + OS Login
 mise run vm:ssh
+```
+
+### Destroying & recreating the VM
+
+The VM is stateless and can be destroyed and recreated without manual secret re-keying or IP updates (at boot it fetches `netbird-setup-key` and `nixos-vm-sops-age-key` from GCP Secret Manager into `/run` tmpfs and binds Rex on `0.0.0.0:7297` behind the `wt0`-only firewall):
+
+```sh
+# Replace just the VM instance, then re-bootstrap NixOS via kexec + disko
+gcloud compute instances delete nixos-vm --project=v-thomas-com --zone=europe-west1-b
+mise run vm:deploy
 ```

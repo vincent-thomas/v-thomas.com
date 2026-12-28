@@ -74,7 +74,6 @@ in
   zramSwap.enable = true;
 
   boot.kernelModules = [ "kvm-intel" ];
-  boot.kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1;
 
   nix = {
     settings = {
@@ -124,13 +123,55 @@ in
 
   sops = {
     defaultSopsFile = ./secrets/nixos-vm.yaml;
-    age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
+    useSystemdActivation = true;
+    age = {
+      keyFile = "/run/sops-age-key/key.txt";
+      sshKeyPaths = [ ];
+    };
+    gnupg.sshKeyPaths = [ ];
     secrets.github_ssh_key = {
       path = "/home/vt/.ssh/github";
       owner = "vt";
       group = "users";
       mode = "0600";
     };
+  };
+
+  systemd.services.sops-age-key = {
+    description = "Fetch SOPS age key from GCP Secret Manager";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      RuntimeDirectory = "sops-age-key";
+      RuntimeDirectoryMode = "0700";
+    };
+    path = with pkgs; [
+      coreutils
+      curl
+      jq
+    ];
+    script = ''
+      set -euo pipefail
+      meta="http://169.254.169.254/computeMetadata/v1"
+      project="$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/project/project-id")"
+      token="$(curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/instance/service-accounts/default/token" | jq -r .access_token)"
+      umask 077
+      curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -H "Authorization: Bearer $token" \
+        "https://secretmanager.googleapis.com/v1/projects/$project/secrets/nixos-vm-sops-age-key/versions/latest:access" \
+        | jq -r .payload.data | base64 -d > /run/sops-age-key/key.txt
+    '';
+  };
+
+  # Override sops-nix's default sysinit.target placement so sops-install-secrets
+  # can wait for network-online.target / sops-age-key.service without a cycle.
+  systemd.services.sops-install-secrets = {
+    wantedBy = lib.mkForce [ "multi-user.target" ];
+    requiredBy = lib.mkForce [ ];
+    before = lib.mkForce [ "shutdown.target" ];
+    after = [ "sops-age-key.service" ];
+    requires = [ "sops-age-key.service" ];
   };
 
   programs.zsh.enable = true;
@@ -216,11 +257,9 @@ in
     enable = true;
     user = "vt";
     group = "users";
-    extraListen = [ "100.124.215.219:7297" ];
+    extraListen = [ "0.0.0.0:7297" ];
     allowAnonymous = true;
   };
-
-  systemd.services.rex.after = [ "netbird.service" ];
 
   # Declaratively link vincent-thomas/dotfiles (zsh, git, tmux) into ~vt.
   systemd.tmpfiles.rules = [
