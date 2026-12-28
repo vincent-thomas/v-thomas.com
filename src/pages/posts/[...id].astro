@@ -1,5 +1,6 @@
 ---
 import { render, type CollectionEntry } from 'astro:content';
+import Nav from '../../components/Nav.astro';
 import SiteLayout from '../../layouts/SiteLayout.astro';
 import { publicImageSize } from '../../lib/imageSize';
 import { formatDate, getPosts, postUrl } from '../../lib/posts';
@@ -28,9 +29,14 @@ const cover = post.data.cover && post.data.coverAlt
   : undefined;
 ---
 
-<SiteLayout title={`${post.data.title} — Vincent Thomas`} description={post.data.description} image={cover}>
+<SiteLayout
+  title={`${post.data.title} — Vincent Thomas`}
+  description={post.data.description}
+  image={cover}
+  article={{ headline: post.data.title, publishedTime: post.data.date }}
+>
   <main>
-    <nav class="post-nav" aria-label="Site navigation"><a href="/">home</a><a href="/posts/">posts</a></nav>
+    <Nav class="post-nav" />
     <article>
       <header class="post-header">
         {post.data.cover && <img class="post-cover" src={post.data.cover} alt={post.data.coverAlt} />}
@@ -49,7 +55,7 @@ const cover = post.data.cover && post.data.coverAlt
           {older && <a href={postUrl(older.id)}>older: {older.data.title}</a>}
         </nav>
       )}
-      <nav aria-label="Site navigation"><a href="/">home</a><a href="/posts/">posts</a></nav>
+      <Nav />
     </footer>
   </main>
 </SiteLayout>
