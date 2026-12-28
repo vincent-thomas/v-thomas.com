@@ -106,12 +106,21 @@ in
     checkReversePath = "loose";
   };
 
+  # Wrapper in /etc/ssh (real root-owned file, not /nix/store which sshd rejects as group-writable).
+  environment.etc."ssh/authorized_principals_command_google_oslogin" = {
+    mode = "0755";
+    text = ''
+      #!/bin/sh
+      exec ${pkgs.google-guest-oslogin}/bin/google_authorized_principals "$@"
+    '';
+  };
+
   services.openssh.settings = {
     PermitRootLogin = "no";
     KbdInteractiveAuthentication = false;
     # Enable GCP OS Login SSH certificates (used by gcloud for service accounts / WIF in CI).
     TrustedUserCAKeys = "/etc/ssh/oslogin_trustedca.pub";
-    AuthorizedPrincipalsCommand = "${pkgs.google-guest-oslogin}/bin/google_authorized_principals %u %k";
+    AuthorizedPrincipalsCommand = "/etc/ssh/authorized_principals_command_google_oslogin %u %k";
     AuthorizedPrincipalsCommandUser = "root";
   };
 
