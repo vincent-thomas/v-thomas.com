@@ -37,6 +37,7 @@ const personJson = person
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={pageUrl} />
+    <link rel="alternate" type="application/rss+xml" title="Vincent Thomas" href={new URL('/rss.xml', Astro.site).href} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={pageUrl} />
