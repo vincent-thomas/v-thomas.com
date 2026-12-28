@@ -4,6 +4,3 @@ gcp_region     = "europe-west1"
 # Uncomment to verify domain ownership and manage Cloudflare DNS + Cloud Run domain mapping automatically:
 # cloudflare_zone_name = "v-thomas.com"
 # domain_name          = "v-thomas.com"
-
-# Uncomment to provision a dedicated NetBird service user, API token, and NB_PAT GitHub Actions secret:
-# enable_netbird = true

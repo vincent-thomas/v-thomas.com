@@ -79,7 +79,7 @@ The standalone NixOS VM runs in `europe-west1-b` (`n2-standard-2`, nested KVM en
 
 ### Provisioning & ongoing updates
 
-Enable `enable_netbird = true` in `infra/bootstrap/terraform.tfvars`, export a NetBird admin PAT (`NB_PAT`), and run `mise run bootstrap:apply` once — Terraform creates a dedicated NetBird service user + API token and writes it to the `NB_PAT` GitHub Actions secret (mirroring how `CLOUDFLARE_API_TOKEN` is bootstrapped). Then deploy the VM:
+Export a NetBird admin PAT (`NB_PAT`) and run `mise run bootstrap:apply` once — Terraform creates a dedicated NetBird service user + API token and writes it to the `NB_PAT` GitHub Actions secret (mirroring how `CLOUDFLARE_API_TOKEN` is bootstrapped). Then deploy the VM:
 
 ```sh
 export NB_PAT="..."
