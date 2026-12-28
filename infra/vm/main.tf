@@ -105,11 +105,88 @@ resource "google_service_account" "vm" {
   depends_on = [google_project_service.apis["iam.googleapis.com"]]
 }
 
+data "netbird_group" "all" {
+  name = "All"
+}
+
+# Disable NetBird's built-in All->All policy so only explicit policies (like vm_access) apply.
+resource "netbird_policy" "default" {
+  name        = "Default"
+  description = "This is a default rule that allows connections between all the resources"
+  enabled     = false
+
+  rule {
+    name          = "Default"
+    description   = "This is a default rule that allows connections between all the resources"
+    action        = "accept"
+    enabled       = false
+    bidirectional = true
+    protocol      = "all"
+    sources       = [data.netbird_group.all.id]
+    destinations  = [data.netbird_group.all.id]
+  }
+}
+
 resource "netbird_group" "vm" {
   name = var.vm_name
 
   lifecycle {
     ignore_changes = [peers]
+  }
+}
+
+data "netbird_peer" "ssh_clients" {
+  for_each = toset([
+    "vt-mbp",
+    "vt-phone",
+  ])
+  name = each.value
+}
+
+resource "netbird_group" "ssh_clients" {
+  name  = "${var.vm_name}-ssh-clients"
+  peers = [for p in data.netbird_peer.ssh_clients : p.id]
+}
+
+resource "netbird_policy" "vm_access" {
+  name    = "${var.vm_name}-access"
+  enabled = true
+
+  rule {
+    name          = "Allow SSH and Rex from ${var.vm_name}-ssh-clients to ${var.vm_name}"
+    action        = "accept"
+    enabled       = true
+    bidirectional = false
+    protocol      = "tcp"
+    ports         = ["22", "7297"]
+    sources       = [netbird_group.ssh_clients.id]
+    destinations  = [netbird_group.vm.id]
+  }
+}
+
+resource "netbird_group" "vt_phone" {
+  name  = "vt-phone"
+  peers = [data.netbird_peer.ssh_clients["vt-phone"].id]
+}
+
+resource "netbird_group" "vt_mbp" {
+  name  = "vt-mbp"
+  peers = [data.netbird_peer.ssh_clients["vt-mbp"].id]
+}
+
+resource "netbird_policy" "vt_phone_to_vt_mbp_rex" {
+  name    = "vt-phone-to-vt-mbp-rex"
+  enabled = true
+
+  rule {
+    name          = "Allow Rex from vt-phone to vt-mbp"
+    action        = "accept"
+    enabled       = true
+    bidirectional = false
+    protocol      = "tcp"
+    ports         = ["7297"]
+    sources       = [netbird_group.vt_phone.id]
+    destinations  = [netbird_group.vt_mbp.id]
   }
 }
 

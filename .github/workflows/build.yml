@@ -150,13 +150,14 @@ jobs:
           PREVIEW_TAG: pr-${{ github.event.pull_request.number }}
           IMAGE_URI: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}@${{ steps.build_preview.outputs.digest }}
         run: |
-          gcloud run deploy "$CLOUD_RUN_SERVICE" \
-            --project="$GCP_PROJECT_ID" \
-            --region="$GCP_REGION" \
-            --image="$IMAGE_URI" \
-            --no-traffic \
-            --tag="$PREVIEW_TAG" \
-            --quiet
+          bash scripts/cloud-run-retry.sh \
+            gcloud run deploy "$CLOUD_RUN_SERVICE" \
+              --project="$GCP_PROJECT_ID" \
+              --region="$GCP_REGION" \
+              --image="$IMAGE_URI" \
+              --no-traffic \
+              --tag="$PREVIEW_TAG" \
+              --quiet
 
           preview_url="$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
             --project="$GCP_PROJECT_ID" \

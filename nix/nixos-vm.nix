@@ -1,9 +1,14 @@
 {
+  dotfiles,
   lib,
+  llm-agents,
   modulesPath,
   pkgs,
   ...
 }:
+let
+  agentPkgs = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
+in
 {
   imports = [
     "${modulesPath}/virtualisation/google-compute-config.nix"
@@ -69,6 +74,7 @@
   zramSwap.enable = true;
 
   boot.kernelModules = [ "kvm-intel" ];
+  boot.kernel.sysctl."net.ipv4.ip_nonlocal_bind" = 1;
 
   nix = {
     settings = {
@@ -80,6 +86,10 @@
       trusted-users = [
         "root"
         "@wheel"
+      ];
+      extra-substituters = [ "https://cache.numtide.com" ];
+      extra-trusted-public-keys = [
+        "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
       ];
     };
     gc = {
@@ -93,7 +103,7 @@
     enable = lib.mkForce true;
     allowedTCPPorts = [ 22 ];
     allowedUDPPorts = [ 51820 ];
-    trustedInterfaces = [ "wt0" ];
+    interfaces.wt0.allowedTCPPorts = [ 7297 ];
     checkReversePath = "loose";
   };
 
@@ -102,9 +112,40 @@
     KbdInteractiveAuthentication = false;
   };
 
+  programs.ssh = {
+    knownHosts."github.com".publicKey =
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+    extraConfig = ''
+      Host github.com
+        IdentityFile ~/.ssh/github
+        IdentitiesOnly yes
+    '';
+  };
+
+  sops = {
+    defaultSopsFile = ./secrets/nixos-vm.yaml;
+    age.sshKeyPaths = [ "/etc/ssh/ssh_host_ed25519_key" ];
+    secrets.github_ssh_key = {
+      path = "/home/vt/.ssh/github";
+      owner = "vt";
+      group = "users";
+      mode = "0600";
+    };
+  };
+
+  programs.zsh.enable = true;
+
+  programs.neovim = {
+    enable = true;
+    defaultEditor = true;
+    viAlias = true;
+    vimAlias = true;
+  };
+
   users.users.vt = {
     isNormalUser = true;
     linger = true;
+    shell = pkgs.zsh;
     extraGroups = [
       "wheel"
       "kvm"
@@ -116,6 +157,20 @@
   };
 
   security.sudo.wheelNeedsPassword = false;
+
+  # Allow local user `vt` to bypass GCP OS Login PAM checks while keeping
+  # OS Login intact for IAP / GitHub Actions IAM accounts.
+  security.pam.services.sshd.rules.account.local_vt = {
+    order = 10500;
+    control = "[success=2 default=ignore]";
+    modulePath = "${pkgs.linux-pam}/lib/security/pam_succeed_if.so";
+    args = [
+      "quiet"
+      "user"
+      "="
+      "vt"
+    ];
+  };
 
   services.netbird = {
     enable = true;
@@ -161,17 +216,52 @@
     enable = true;
     user = "vt";
     group = "users";
+    extraListen = [ "100.124.215.219:7297" ];
+    allowAnonymous = true;
   };
 
-  environment.systemPackages = with pkgs; [
-    curl
-    git
-    htop
-    jq
-    ripgrep
-    tmux
-    vim
+  systemd.services.rex.after = [ "netbird.service" ];
+
+  # Declaratively link vincent-thomas/dotfiles (zsh, git, tmux) into ~vt.
+  systemd.tmpfiles.rules = [
+    "d /home/vt/.ssh 0700 vt users -"
+    "d /home/vt/.config 0755 vt users -"
+    "d /home/vt/.config/scripts 0755 vt users -"
+    "L+ /home/vt/.zshrc - - - - ${dotfiles}/zsh/.zshrc"
+    "L+ /home/vt/.zprofile - - - - ${dotfiles}/zsh/.zprofile"
+    "L+ /home/vt/.gitconfig - - - - ${dotfiles}/git/.gitconfig"
+    "L+ /home/vt/.tmux.conf - - - - ${dotfiles}/tmux/.tmux.conf"
+    "L+ /home/vt/.config/scripts/tmux-sessioniser.sh - - - - ${dotfiles}/tmux/.config/scripts/tmux-sessioniser.sh"
   ];
+
+  environment.systemPackages =
+    (with pkgs; [
+      bat
+      bun
+      cargo
+      clippy
+      curl
+      delta
+      fd
+      fzf
+      gcc
+      gh
+      git
+      htop
+      jq
+      nodejs
+      pkg-config
+      ripgrep
+      rust-analyzer
+      rustc
+      rustfmt
+      stow
+      tmux
+    ])
+    ++ [
+      agentPkgs.antigravity-cli
+      agentPkgs.pi
+    ];
 
   system.stateVersion = "26.11";
 }

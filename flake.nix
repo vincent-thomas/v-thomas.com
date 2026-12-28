@@ -6,6 +6,15 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     rex.url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+    sops-nix = {
+      url = "github:Mic92/sops-nix";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    llm-agents.url = "github:numtide/llm-agents.nix";
+    dotfiles = {
+      url = "github:vincent-thomas/dotfiles";
+      flake = false;
+    };
   };
 
   outputs =
@@ -13,6 +22,9 @@
       nixpkgs,
       disko,
       rex,
+      sops-nix,
+      llm-agents,
+      dotfiles,
       ...
     }:
     let
@@ -21,9 +33,11 @@
     {
       nixosConfigurations.nixos-vm = nixpkgs.lib.nixosSystem {
         inherit system;
+        specialArgs = { inherit dotfiles llm-agents; };
         modules = [
           disko.nixosModules.disko
           rex.nixosModules.default
+          sops-nix.nixosModules.sops
           ./nix/nixos-vm.nix
         ];
       };

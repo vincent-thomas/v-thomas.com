@@ -164,20 +164,22 @@ fi
 terraform -chdir=infra apply -input=false -auto-approve \
   -var="initial_image=${IMAGE_URI}"
 
-gcloud run deploy "$SERVICE_NAME" \
-  --project="$GCP_PROJECT_ID" \
-  --region="$GCP_REGION" \
-  --image="$IMAGE_URI" \
-  --quiet
+bash scripts/cloud-run-retry.sh \
+  gcloud run deploy "$SERVICE_NAME" \
+    --project="$GCP_PROJECT_ID" \
+    --region="$GCP_REGION" \
+    --image="$IMAGE_URI" \
+    --quiet
 
 # PR previews deploy with --no-traffic, which pins production traffic to a
 # specific revision. Restore 100% of untagged traffic to LATEST while keeping
 # any active pr-* preview tags intact.
-gcloud run services update-traffic "$SERVICE_NAME" \
-  --project="$GCP_PROJECT_ID" \
-  --region="$GCP_REGION" \
-  --to-latest \
-  --quiet
+bash scripts/cloud-run-retry.sh \
+  gcloud run services update-traffic "$SERVICE_NAME" \
+    --project="$GCP_PROJECT_ID" \
+    --region="$GCP_REGION" \
+    --to-latest \
+    --quiet
 '''
 
 [tasks."vm:deploy"]
