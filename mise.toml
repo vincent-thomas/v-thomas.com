@@ -27,8 +27,15 @@ description = "Run the production container image locally on http://localhost:80
 run = "docker run --rm -p 8080:8080 v-thomas-com:local"
 
 [tasks."bootstrap:init"]
+hide = true
 description = "Initialize the one-time GCP and GitHub bootstrap Terraform module"
-run = "terraform -chdir=infra/bootstrap init -input=false"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+bucket="${TF_STATE_BUCKET:-${GCP_PROJECT_ID:-v-thomas-com}-tfstate}"
+terraform -chdir=infra/bootstrap init -input=false -backend-config="bucket=${bucket}"
+'''
 
 [tasks."bootstrap:plan"]
 depends = ["bootstrap:init"]
@@ -40,6 +47,7 @@ set -euo pipefail
 if [ -z "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null 2>&1; then
   export GITHUB_TOKEN="$(gh auth token)"
 fi
+export TF_VAR_gcp_project_id="${TF_VAR_gcp_project_id:-${GCP_PROJECT_ID:-v-thomas-com}}"
 
 terraform -chdir=infra/bootstrap plan
 '''
@@ -54,11 +62,13 @@ set -euo pipefail
 if [ -z "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null 2>&1; then
   export GITHUB_TOKEN="$(gh auth token)"
 fi
+export TF_VAR_gcp_project_id="${TF_VAR_gcp_project_id:-${GCP_PROJECT_ID:-v-thomas-com}}"
 
 terraform -chdir=infra/bootstrap apply
 '''
 
 [tasks."tf:init"]
+hide = true
 description = "Initialize Terraform with the GCS state backend"
 run = '''
 #!/usr/bin/env bash
@@ -90,6 +100,7 @@ description = "Destroy Terraform-managed infrastructure"
 run = "terraform -chdir=infra destroy"
 
 [tasks."tf:bootstrap"]
+hide = true
 depends = ["tf:init"]
 description = "Ensure the Artifact Registry repository exists before pushing images"
 run = '''
@@ -120,6 +131,7 @@ fi
 '''
 
 [tasks."ci:deploy"]
+hide = true
 depends = ["tf:init"]
 description = "Reconcile GCP infrastructure and deploy the container image to Cloud Run"
 run = '''
@@ -152,18 +164,28 @@ fi
 terraform -chdir=infra apply -input=false -auto-approve \
   -var="initial_image=${IMAGE_URI}"
 
-gcloud run deploy "$SERVICE_NAME" \
-  --project="$GCP_PROJECT_ID" \
-  --region="$GCP_REGION" \
-  --image="$IMAGE_URI" \
-  --quiet
+bash scripts/cloud-run-retry.sh \
+  gcloud run deploy "$SERVICE_NAME" \
+    --project="$GCP_PROJECT_ID" \
+    --region="$GCP_REGION" \
+    --image="$IMAGE_URI" \
+    --quiet
 
 # PR previews deploy with --no-traffic, which pins production traffic to a
 # specific revision. Restore 100% of untagged traffic to LATEST while keeping
 # any active pr-* preview tags intact.
-gcloud run services update-traffic "$SERVICE_NAME" \
-  --project="$GCP_PROJECT_ID" \
-  --region="$GCP_REGION" \
-  --to-latest \
-  --quiet
+bash scripts/cloud-run-retry.sh \
+  gcloud run services update-traffic "$SERVICE_NAME" \
+    --project="$GCP_PROJECT_ID" \
+    --region="$GCP_REGION" \
+    --to-latest \
+    --quiet
 '''
+
+[tasks."vm:deploy"]
+description = "Reconcile GCP VM Terraform, bootstrap NixOS if needed, and apply the flake"
+run = "bash scripts/vm-deploy.sh"
+
+[tasks."vm:ssh"]
+description = "SSH into the NixOS GCP VM over IAP + OS Login"
+run = 'gcloud compute ssh "${VM_NAME:-nixos-vm}" --project="${GCP_PROJECT_ID:-v-thomas-com}" --zone="${GCP_ZONE:-europe-west1-b}" --tunnel-through-iap'

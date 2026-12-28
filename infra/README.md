@@ -1,9 +1,10 @@
 # Infrastructure
 
-This directory contains two Terraform root modules for the site's Google Cloud Run infrastructure:
+This directory contains three Terraform root modules for the project's Google Cloud infrastructure:
 
 - `infra/bootstrap/` — one-time project and GitHub Actions bootstrap (run locally as a project admin): GCS state bucket, GitHub Actions deploy service account, least-privilege IAM bindings, Workload Identity Federation (OIDC), a scoped Cloudflare DNS API token (`cloudflare_api_token`), and GitHub Actions repository variables + `CLOUDFLARE_API_TOKEN` secret (`integrations/github`).
-- `infra/` — application infrastructure (run by GitHub Actions on every push to `main`): required GCP APIs, Artifact Registry Docker repository (with cleanup policies for old untagged and `pr-*` images), zero-privilege Cloud Run runtime service account (`v-thomas-com-run`), Cloud Run v2 service (`v-thomas-com`), public `roles/run.invoker` IAM, optional Cloud Run custom domain mapping (`domain_name`), and optional Cloudflare DNS records (`infra/dns.tf`) for both Google Search Console TXT verification and Cloud Run domain mapping (`A`/`AAAA` for apex, `CNAME` for subdomains, `proxied = false`).
+- `infra/` — Cloud Run website infrastructure (run by GitHub Actions on every push to `main`, GCS state prefix `production`): required GCP APIs, Artifact Registry Docker repository (with cleanup policies for old untagged and `pr-*` images), zero-privilege Cloud Run runtime service account (`v-thomas-com-run`), Cloud Run v2 service (`v-thomas-com`), public `roles/run.invoker` IAM, optional Cloud Run custom domain mapping (`domain_name`), and optional Cloudflare DNS records (`infra/dns.tf`) for both Google Search Console TXT verification and Cloud Run domain mapping (`A`/`AAAA` for apex, `CNAME` for subdomains, `proxied = false`).
+- `infra/vm/` — standalone NixOS GCE VM infrastructure (GCS state prefix `vm`): dedicated VPC + subnet with zero public ingress ports, IAP-only SSH firewall (`35.235.240.0/20`), least-privilege VM service account (`nixos-vm`), and an `n2-standard-2` VM (nested KVM enabled) with ephemeral external IPv4 and GCP OS Login enabled. Configured declaratively by the root `flake.nix` and `nix/` modules.
 
 Keeping bootstrap separate from `infra/` lets GitHub Actions stay least-privilege (no project-wide IAM admin, WIF admin, or GitHub variable write permissions in CI).
 
@@ -71,3 +72,30 @@ mise run tf:plan
 ```
 
 Commit `.terraform.lock.hcl` files when providers are added or updated. Never commit state, plan files, `backend.hcl`, or populated `.tfvars` files.
+
+## NixOS GCP VM (`infra/vm/` + `flake.nix`)
+
+The standalone NixOS VM runs in `europe-west1-b` (`n2-standard-2`, nested KVM enabled) inside a dedicated VPC with **no public inbound ports**. Access is handled via **GCP IAP + OS Login** for keyless local admin (`mise run vm:ssh`) and keyless GitHub Actions deploys (via existing WIF in `.github/workflows/nixos-vm.yml`).
+
+### Provisioning & ongoing updates
+
+Export a NetBird admin PAT (`NB_PAT`) and run `mise run bootstrap:apply` once — Terraform creates a dedicated NetBird service user + API token (written to the `NB_PAT` GitHub Actions secret) and the persistent `nixos-vm-sops-age-key` Secret Manager container. Populate `nixos-vm-sops-age-key` once with an `age` keypair (`age-keygen -pq=false`) whose public key is listed as `&nixos_vm` in `.sops.yaml`. Then deploy the VM:
+
+```sh
+export NB_PAT="..."
+mise run bootstrap:apply
+mise run vm:deploy
+
+# Keyless SSH over GCP IAP + OS Login
+mise run vm:ssh
+```
+
+### Destroying & recreating the VM
+
+The VM is stateless and can be destroyed and recreated without manual secret re-keying or IP updates (at boot it fetches `netbird-setup-key` and `nixos-vm-sops-age-key` from GCP Secret Manager into `/run` tmpfs and binds Rex on `0.0.0.0:7297` behind the `wt0`-only firewall):
+
+```sh
+# Replace just the VM instance, then re-bootstrap NixOS via kexec + disko
+gcloud compute instances delete nixos-vm --project=v-thomas-com --zone=europe-west1-b
+mise run vm:deploy
+```

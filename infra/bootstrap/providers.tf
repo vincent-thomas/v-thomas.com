@@ -8,3 +8,5 @@ provider "github" {
 }
 
 provider "cloudflare" {}
+
+provider "netbird" {}

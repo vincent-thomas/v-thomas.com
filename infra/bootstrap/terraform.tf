@@ -1,6 +1,10 @@
 terraform {
   required_version = "~> 1.16.0"
 
+  backend "gcs" {
+    prefix = "bootstrap"
+  }
+
   required_providers {
     cloudflare = {
       source  = "cloudflare/cloudflare"
@@ -13,6 +17,10 @@ terraform {
     google = {
       source  = "hashicorp/google"
       version = "~> 8.12.0"
+    }
+    netbird = {
+      source  = "netbirdio/netbird"
+      version = "~> 0.0.11"
     }
   }
 }
