@@ -88,4 +88,5 @@ jobs:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_REGION: ${{ vars.GCP_REGION }}
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          NB_PAT: ${{ secrets.NB_PAT }}
         run: mise run vm:deploy

@@ -32,3 +32,11 @@ resource "github_actions_secret" "cloudflare_api_token" {
   secret_name = "CLOUDFLARE_API_TOKEN"
   value       = cloudflare_api_token.github_dns[0].value
 }
+
+resource "github_actions_secret" "netbird_pat" {
+  count = var.enable_netbird ? 1 : 0
+
+  repository  = local.github_repo
+  secret_name = "NB_PAT"
+  value       = netbird_token.github_deploy[0].token
+}

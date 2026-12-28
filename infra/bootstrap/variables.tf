@@ -89,3 +89,10 @@ variable "cloudflare_zone_name" {
     error_message = "The Cloudflare zone name must be empty or a lowercase fully qualified domain name, such as v-thomas.com."
   }
 }
+
+variable "enable_netbird" {
+  description = "Provision a dedicated NetBird service user, API token, and NB_PAT GitHub Actions secret for infra/vm/."
+  type        = bool
+  default     = false
+  nullable    = false
+}

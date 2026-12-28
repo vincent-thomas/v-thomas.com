@@ -8,3 +8,7 @@ provider "github" {
 }
 
 provider "cloudflare" {}
+
+provider "netbird" {
+  token = var.enable_netbird ? null : "unused"
+}

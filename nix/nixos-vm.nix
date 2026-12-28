@@ -92,6 +92,9 @@
   networking.firewall = {
     enable = lib.mkForce true;
     allowedTCPPorts = [ 22 ];
+    allowedUDPPorts = [ 51820 ];
+    trustedInterfaces = [ "wt0" ];
+    checkReversePath = "loose";
   };
 
   services.openssh.settings = {
@@ -101,6 +104,7 @@
 
   users.users.vt = {
     isNormalUser = true;
+    linger = true;
     extraGroups = [
       "wheel"
       "kvm"
@@ -112,6 +116,52 @@
   };
 
   security.sudo.wheelNeedsPassword = false;
+
+  services.netbird = {
+    enable = true;
+    ui.enable = false;
+    clients.default.login = {
+      enable = true;
+      setupKeyFile = "/run/netbird-setup-key/key";
+      systemdDependencies = [ "netbird-setup-key.service" ];
+    };
+  };
+
+  # Ensure `nixos-rebuild switch` runs login even when netbird.service is already active.
+  systemd.services.netbird-login.wantedBy = [ "multi-user.target" ];
+
+  systemd.services.netbird-setup-key = {
+    description = "Fetch NetBird setup key from GCP Secret Manager";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      RuntimeDirectory = "netbird-setup-key";
+      RuntimeDirectoryMode = "0700";
+    };
+    path = with pkgs; [
+      coreutils
+      curl
+      jq
+    ];
+    script = ''
+      set -euo pipefail
+      meta="http://169.254.169.254/computeMetadata/v1"
+      project="$(curl -fsSL -H 'Metadata-Flavor: Google' "$meta/project/project-id")"
+      token="$(curl -fsSL -H 'Metadata-Flavor: Google' "$meta/instance/service-accounts/default/token" | jq -r .access_token)"
+      umask 077
+      curl -fsSL -H "Authorization: Bearer $token" \
+        "https://secretmanager.googleapis.com/v1/projects/$project/secrets/netbird-setup-key/versions/latest:access" \
+        | jq -r .payload.data | base64 -d | tr -d '\r\n' > /run/netbird-setup-key/key
+    '';
+  };
+
+  services.rex = {
+    enable = true;
+    user = "vt";
+    group = "users";
+  };
 
   environment.systemPackages = with pkgs; [
     curl

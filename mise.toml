@@ -29,7 +29,13 @@ run = "docker run --rm -p 8080:8080 v-thomas-com:local"
 [tasks."bootstrap:init"]
 hide = true
 description = "Initialize the one-time GCP and GitHub bootstrap Terraform module"
-run = "terraform -chdir=infra/bootstrap init -input=false"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+
+bucket="${TF_STATE_BUCKET:-${GCP_PROJECT_ID:-v-thomas-com}-tfstate}"
+terraform -chdir=infra/bootstrap init -input=false -backend-config="bucket=${bucket}"
+'''
 
 [tasks."bootstrap:plan"]
 depends = ["bootstrap:init"]
@@ -41,6 +47,7 @@ set -euo pipefail
 if [ -z "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null 2>&1; then
   export GITHUB_TOKEN="$(gh auth token)"
 fi
+export TF_VAR_gcp_project_id="${TF_VAR_gcp_project_id:-${GCP_PROJECT_ID:-v-thomas-com}}"
 
 terraform -chdir=infra/bootstrap plan
 '''
@@ -55,6 +62,7 @@ set -euo pipefail
 if [ -z "${GITHUB_TOKEN:-}" ] && command -v gh >/dev/null 2>&1; then
   export GITHUB_TOKEN="$(gh auth token)"
 fi
+export TF_VAR_gcp_project_id="${TF_VAR_gcp_project_id:-${GCP_PROJECT_ID:-v-thomas-com}}"
 
 terraform -chdir=infra/bootstrap apply
 '''

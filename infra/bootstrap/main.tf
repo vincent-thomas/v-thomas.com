@@ -11,6 +11,7 @@ locals {
     "roles/iam.serviceAccountUser",
     "roles/iap.tunnelResourceAccessor",
     "roles/run.admin",
+    "roles/secretmanager.admin",
     "roles/serviceusage.serviceUsageAdmin",
   ])
 }

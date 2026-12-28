@@ -5,10 +5,16 @@
       url = "github:nix-community/disko";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    rex.url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
   };
 
   outputs =
-    { nixpkgs, disko, ... }:
+    {
+      nixpkgs,
+      disko,
+      rex,
+      ...
+    }:
     let
       system = "x86_64-linux";
     in
@@ -17,6 +23,7 @@
         inherit system;
         modules = [
           disko.nixosModules.disko
+          rex.nixosModules.default
           ./nix/nixos-vm.nix
         ];
       };

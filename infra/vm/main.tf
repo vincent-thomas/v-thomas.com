@@ -10,6 +10,10 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 8.12.0"
     }
+    netbird = {
+      source  = "netbirdio/netbird"
+      version = "~> 0.0.7"
+    }
   }
 }
 
@@ -18,6 +22,8 @@ provider "google" {
   region  = var.gcp_region
   zone    = var.gcp_zone
 }
+
+provider "netbird" {}
 
 variable "gcp_project_id" {
   type = string
@@ -54,6 +60,7 @@ resource "google_project_service" "apis" {
     "iam.googleapis.com",
     "iap.googleapis.com",
     "oslogin.googleapis.com",
+    "secretmanager.googleapis.com",
   ])
 
   project            = var.gcp_project_id
@@ -96,6 +103,46 @@ resource "google_service_account" "vm" {
   display_name = "${var.vm_name} NixOS VM runtime"
 
   depends_on = [google_project_service.apis["iam.googleapis.com"]]
+}
+
+resource "netbird_group" "vm" {
+  name = var.vm_name
+
+  lifecycle {
+    ignore_changes = [peers]
+  }
+}
+
+resource "netbird_setup_key" "vm" {
+  name           = var.vm_name
+  type           = "reusable"
+  expiry_seconds = 0
+  auto_groups    = [netbird_group.vm.id]
+  ephemeral      = false
+  revoked        = false
+  usage_limit    = 0
+}
+
+resource "google_secret_manager_secret" "netbird_setup_key" {
+  secret_id = "netbird-setup-key"
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+}
+
+resource "google_secret_manager_secret_version" "netbird_setup_key" {
+  secret      = google_secret_manager_secret.netbird_setup_key.id
+  secret_data = netbird_setup_key.vm.key
+}
+
+resource "google_secret_manager_secret_iam_member" "vm_netbird_secret_accessor" {
+  project   = var.gcp_project_id
+  secret_id = google_secret_manager_secret.netbird_setup_key.secret_id
+  role      = "roles/secretmanager.secretAccessor"
+  member    = "serviceAccount:${google_service_account.vm.email}"
 }
 
 resource "google_compute_instance" "vm" {
