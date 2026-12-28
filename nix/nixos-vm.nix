@@ -109,6 +109,10 @@ in
   services.openssh.settings = {
     PermitRootLogin = "no";
     KbdInteractiveAuthentication = false;
+    # Enable GCP OS Login SSH certificates (used by gcloud for service accounts / WIF in CI).
+    TrustedUserCAKeys = "/etc/ssh/oslogin_trustedca.pub";
+    AuthorizedPrincipalsCommand = "${pkgs.google-guest-oslogin}/bin/google_authorized_principals %u %k";
+    AuthorizedPrincipalsCommandUser = "root";
   };
 
   programs.ssh = {
