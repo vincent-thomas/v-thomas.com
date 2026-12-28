@@ -1,0 +1,12 @@
+---
+interface Props {
+  showPosts?: boolean;
+  class?: string;
+}
+
+const { showPosts = true, class: className } = Astro.props;
+---
+
+<nav class={className} aria-label="Site navigation">
+  <a href="/">home</a>{showPosts && <a href="/posts/">posts</a>}
+</nav>

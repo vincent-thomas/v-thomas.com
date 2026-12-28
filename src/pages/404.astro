@@ -1,10 +1,11 @@
 ---
+import Nav from '../components/Nav.astro';
 import SiteLayout from '../layouts/SiteLayout.astro';
 ---
 
 <SiteLayout title="404 — Vincent Thomas" description="Page not found.">
   <main>
-    <nav class="post-nav" aria-label="Site navigation"><a href="/">home</a><a href="/posts/">posts</a></nav>
+    <Nav class="post-nav" />
     <section>
       <h1><span class="syntax" aria-hidden="true"># </span>404</h1>
       <p>Page not found.</p>
