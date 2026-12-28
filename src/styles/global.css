@@ -60,6 +60,7 @@ footer { margin-top: 27px; padding-top: 20px; border-top: 1px solid #333; }
 .draft-label { margin-left: 1ch; color: #6db9e8; }
 .empty-posts { color: #999; }
 .post-nav { margin-bottom: 27px; }
+.post-pager { flex-direction: column; row-gap: 9px; margin-bottom: 18px; }
 .post-header { margin-bottom: 27px; }
 .post-cover { display: block; max-width: 100%; height: auto; margin: 0 0 27px; }
 .post-prose { overflow-wrap: anywhere; }

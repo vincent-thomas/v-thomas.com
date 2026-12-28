@@ -5,11 +5,23 @@ import { publicImageSize } from '../../lib/imageSize';
 import { formatDate, getPosts, postUrl } from '../../lib/posts';
 
 export async function getStaticPaths() {
-  return (await getPosts()).map((post) => ({ params: { id: post.id }, props: { post } }));
+  const posts = await getPosts();
+  return posts.map((post, index) => ({
+    params: { id: post.id },
+    props: {
+      post,
+      newer: posts[index - 1],
+      older: posts[index + 1],
+    },
+  }));
 }
 
-interface Props { post: CollectionEntry<'posts'> }
-const { post } = Astro.props;
+interface Props {
+  post: CollectionEntry<'posts'>;
+  newer?: CollectionEntry<'posts'>;
+  older?: CollectionEntry<'posts'>;
+}
+const { post, newer, older } = Astro.props;
 const { Content } = await render(post);
 const cover = post.data.cover && post.data.coverAlt
   ? { src: post.data.cover, alt: post.data.coverAlt, ...await publicImageSize(post.data.cover) }
@@ -30,5 +42,14 @@ const cover = post.data.cover && post.data.coverAlt
       </header>
       <div class="post-prose"><Content /></div>
     </article>
+    <footer>
+      {(newer || older) && (
+        <nav class="post-pager" aria-label="Post navigation">
+          {newer && <a href={postUrl(newer.id)}>newer: {newer.data.title}</a>}
+          {older && <a href={postUrl(older.id)}>older: {older.data.title}</a>}
+        </nav>
+      )}
+      <nav aria-label="Site navigation"><a href="/">home</a><a href="/posts/">posts</a></nav>
+    </footer>
   </main>
 </SiteLayout>
