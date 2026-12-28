@@ -13,7 +13,7 @@ An Einstein-level model with no tools is useless. Left on its own, all it can do
 
 A few years ago, agents couldn't do much with a computer even if you gave them one. Now they plan, write code, run it, read the errors, and try again for hours, while the infrastructure under them hasn't changed much.
 
-We have agents that could do a lot more, running on a stack built for a human operator. Far from ideal\.\.\.
+We have agents that could do a lot more, running on a stack built for a human operator. Far from ideal...
 
 ## Why a sandbox isn't enough
 
