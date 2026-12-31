@@ -153,7 +153,7 @@ apply_flake() {
     tar --warning=no-unknown-keyword -xzf - -C \"\${staging}\"
     rm -rf /etc/nixos-flake && mv \"\${staging}\" /etc/nixos-flake
     chown -R root:root /etc/nixos-flake
-    nixos-rebuild switch --flake \"path:/etc/nixos-flake#${FLAKE_HOST}\"
+    nixos-rebuild switch --option max-jobs 1 --option cores 1 --flake \"path:/etc/nixos-flake#${FLAKE_HOST}\"
     nixos-version
   '"
 }
