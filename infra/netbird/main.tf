@@ -126,46 +126,6 @@ module "vm" {
   static_ip_description        = "Static external IPv4 for ${local.netbird_domain}"
 }
 
-moved {
-  from = google_project_service.apis
-  to   = module.vm.google_project_service.apis
-}
-
-moved {
-  from = google_compute_network.netbird
-  to   = module.vm.google_compute_network.vm
-}
-
-moved {
-  from = google_compute_subnetwork.netbird
-  to   = module.vm.google_compute_subnetwork.vm
-}
-
-moved {
-  from = google_compute_firewall.allow_iap_ssh
-  to   = module.vm.google_compute_firewall.allow_iap_ssh
-}
-
-moved {
-  from = google_compute_address.netbird
-  to   = module.vm.google_compute_address.static[0]
-}
-
-moved {
-  from = google_service_account.netbird
-  to   = module.vm.google_service_account.vm
-}
-
-moved {
-  from = google_secret_manager_secret_iam_member.netbird_sops_age_key_accessor
-  to   = module.vm.google_secret_manager_secret_iam_member.sops_age_key_accessor
-}
-
-moved {
-  from = google_compute_instance.netbird
-  to   = module.vm.google_compute_instance.vm
-}
-
 resource "google_compute_firewall" "allow_netbird_public" {
   name          = "${var.vm_name}-allow-public"
   network       = module.vm.network_id
