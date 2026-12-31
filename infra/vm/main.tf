@@ -120,55 +120,55 @@ variable "boot_disk_size_gb" {
   }
 }
 
-resource "google_project_service" "apis" {
-  for_each = toset([
-    "compute.googleapis.com",
-    "iam.googleapis.com",
-    "iap.googleapis.com",
-    "oslogin.googleapis.com",
-    "secretmanager.googleapis.com",
-  ])
+module "vm" {
+  source = "../modules/nixos-gce-vm"
 
-  project            = var.gcp_project_id
-  service            = each.value
-  disable_on_destroy = false
+  gcp_project_id               = var.gcp_project_id
+  gcp_region                   = var.gcp_region
+  gcp_zone                     = var.gcp_zone
+  vm_name                      = var.vm_name
+  machine_type                 = var.machine_type
+  boot_disk_size_gb            = var.boot_disk_size_gb
+  subnet_cidr                  = "10.20.0.0/24"
+  network_description          = "Dedicated VPC for ${var.vm_name} (no public ingress ports)"
+  service_account_display_name = "${var.vm_name} NixOS VM runtime"
+  sops_age_key_secret_id       = "nixos-vm-sops-age-key"
+  enable_nested_virtualization = true
 }
 
-resource "google_compute_network" "vm" {
-  name                    = "${var.vm_name}-net"
-  auto_create_subnetworks = false
-  description             = "Dedicated VPC for ${var.vm_name} (no public ingress ports)"
-
-  depends_on = [google_project_service.apis["compute.googleapis.com"]]
+moved {
+  from = google_project_service.apis
+  to   = module.vm.google_project_service.apis
 }
 
-resource "google_compute_subnetwork" "vm" {
-  name                     = "${var.vm_name}-subnet"
-  ip_cidr_range            = "10.20.0.0/24"
-  region                   = var.gcp_region
-  network                  = google_compute_network.vm.id
-  private_ip_google_access = true
+moved {
+  from = google_compute_network.vm
+  to   = module.vm.google_compute_network.vm
 }
 
-resource "google_compute_firewall" "allow_iap_ssh" {
-  name          = "${var.vm_name}-allow-iap-ssh"
-  network       = google_compute_network.vm.id
-  direction     = "INGRESS"
-  description   = "Allow SSH exclusively from GCP IAP TCP forwarding range"
-  source_ranges = ["35.235.240.0/20"]
-  target_tags   = ["iap-ssh"]
-
-  allow {
-    protocol = "tcp"
-    ports    = ["22"]
-  }
+moved {
+  from = google_compute_subnetwork.vm
+  to   = module.vm.google_compute_subnetwork.vm
 }
 
-resource "google_service_account" "vm" {
-  account_id   = var.vm_name
-  display_name = "${var.vm_name} NixOS VM runtime"
+moved {
+  from = google_compute_firewall.allow_iap_ssh
+  to   = module.vm.google_compute_firewall.allow_iap_ssh
+}
 
-  depends_on = [google_project_service.apis["iam.googleapis.com"]]
+moved {
+  from = google_service_account.vm
+  to   = module.vm.google_service_account.vm
+}
+
+moved {
+  from = google_secret_manager_secret_iam_member.vm_sops_age_key_accessor
+  to   = module.vm.google_secret_manager_secret_iam_member.sops_age_key_accessor
+}
+
+moved {
+  from = google_compute_instance.vm
+  to   = module.vm.google_compute_instance.vm
 }
 
 resource "netbird_group" "peer" {
@@ -234,7 +234,7 @@ resource "google_secret_manager_secret" "netbird_setup_key" {
     auto {}
   }
 
-  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+  depends_on = [module.vm]
 }
 
 resource "google_secret_manager_secret_version" "netbird_setup_key" {
@@ -307,81 +307,17 @@ resource "google_secret_manager_secret_iam_member" "vm_netbird_secret_accessor" 
   project   = var.gcp_project_id
   secret_id = google_secret_manager_secret.netbird_setup_key["vm"].secret_id
   role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.vm.email}"
-}
-
-data "google_secret_manager_secret" "sops_age_key" {
-  secret_id = "nixos-vm-sops-age-key"
-
-  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
-}
-
-resource "google_secret_manager_secret_iam_member" "vm_sops_age_key_accessor" {
-  project   = var.gcp_project_id
-  secret_id = data.google_secret_manager_secret.sops_age_key.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.vm.email}"
-}
-
-resource "google_compute_instance" "vm" {
-  name                      = var.vm_name
-  machine_type              = var.machine_type
-  zone                      = var.gcp_zone
-  tags                      = ["iap-ssh"]
-  allow_stopping_for_update = true
-
-  boot_disk {
-    initialize_params {
-      image = "debian-cloud/debian-12" # Wiped & replaced with NixOS by scripts/vm-deploy.sh
-      size  = var.boot_disk_size_gb
-      type  = "pd-balanced"
-    }
-  }
-
-  network_interface {
-    subnetwork = google_compute_subnetwork.vm.id
-    access_config {} # Ephemeral external IPv4 ($0 when stopped)
-  }
-
-  metadata = {
-    enable-oslogin     = "TRUE"
-    serial-port-enable = "TRUE"
-  }
-
-  shielded_instance_config {
-    enable_secure_boot          = false
-    enable_vtpm                 = true
-    enable_integrity_monitoring = true
-  }
-
-  advanced_machine_features {
-    enable_nested_virtualization = true
-  }
-
-  service_account {
-    email  = google_service_account.vm.email
-    scopes = ["https://www.googleapis.com/auth/cloud-platform"]
-  }
-
-  lifecycle {
-    ignore_changes = [boot_disk[0].initialize_params]
-  }
-
-  depends_on = [
-    google_project_service.apis["compute.googleapis.com"],
-    google_project_service.apis["iap.googleapis.com"],
-    google_project_service.apis["oslogin.googleapis.com"],
-  ]
+  member    = "serviceAccount:${module.vm.service_account_email}"
 }
 
 output "vm_name" {
-  value = google_compute_instance.vm.name
+  value = module.vm.vm_name
 }
 
 output "vm_zone" {
-  value = google_compute_instance.vm.zone
+  value = module.vm.vm_zone
 }
 
 output "vm_external_ip" {
-  value = try(google_compute_instance.vm.network_interface[0].access_config[0].nat_ip, null)
+  value = module.vm.vm_external_ip
 }

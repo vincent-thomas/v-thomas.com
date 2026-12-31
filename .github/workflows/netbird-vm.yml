@@ -11,6 +11,7 @@ on:
       - nix/netbird-vm.nix
       - nix/secrets/netbird-vm.yaml
       - infra/config.json
+      - infra/modules/**
       - infra/netbird/**
       - scripts/vm-deploy.sh
       - .github/workflows/_vm.yml
@@ -23,6 +24,7 @@ on:
       - nix/netbird-vm.nix
       - nix/secrets/netbird-vm.yaml
       - infra/config.json
+      - infra/modules/**
       - infra/netbird/**
       - scripts/vm-deploy.sh
       - .github/workflows/_vm.yml
