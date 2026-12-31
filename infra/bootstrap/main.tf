@@ -14,6 +14,12 @@ locals {
     "roles/secretmanager.admin",
     "roles/serviceusage.serviceUsageAdmin",
   ])
+
+  github_preview_project_roles = toset([
+    "roles/artifactregistry.writer",
+    "roles/iam.serviceAccountUser",
+    "roles/run.developer",
+  ])
 }
 
 data "google_project" "current" {
@@ -51,7 +57,14 @@ resource "google_storage_bucket" "tf_state" {
 
 resource "google_service_account" "github_deploy" {
   account_id   = "github-deploy"
-  display_name = "GitHub Actions Cloud Run deployer"
+  display_name = "GitHub Actions infrastructure deployer"
+
+  depends_on = [google_project_service.bootstrap_apis["iam.googleapis.com"]]
+}
+
+resource "google_service_account" "github_preview" {
+  account_id   = "github-preview"
+  display_name = "GitHub Actions Cloud Run PR preview deployer"
 
   depends_on = [google_project_service.bootstrap_apis["iam.googleapis.com"]]
 }
@@ -62,6 +75,16 @@ resource "google_project_iam_member" "github_deploy_roles" {
   project = var.gcp_project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.github_deploy.email}"
+
+  depends_on = [google_project_service.bootstrap_apis["cloudresourcemanager.googleapis.com"]]
+}
+
+resource "google_project_iam_member" "github_preview_roles" {
+  for_each = local.github_preview_project_roles
+
+  project = var.gcp_project_id
+  role    = each.value
+  member  = "serviceAccount:${google_service_account.github_preview.email}"
 
   depends_on = [google_project_service.bootstrap_apis["cloudresourcemanager.googleapis.com"]]
 }
@@ -96,6 +119,7 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "google.subject"       = "assertion.sub"
     "attribute.actor"      = "assertion.actor"
     "attribute.repository" = "assertion.repository"
+    "attribute.ref"        = "assertion.ref"
   }
 
   attribute_condition = "assertion.repository == '${var.github_repository}'"
@@ -107,6 +131,12 @@ resource "google_iam_workload_identity_pool_provider" "github" {
 
 resource "google_service_account_iam_member" "github_wif" {
   service_account_id = google_service_account.github_deploy.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/projects/${data.google_project.current.number}/locations/global/workloadIdentityPools/${google_iam_workload_identity_pool.github.workload_identity_pool_id}/attribute.ref/refs/heads/main"
+}
+
+resource "google_service_account_iam_member" "github_preview_wif" {
+  service_account_id = google_service_account.github_preview.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/projects/${data.google_project.current.number}/locations/global/workloadIdentityPools/${google_iam_workload_identity_pool.github.workload_identity_pool_id}/attribute.repository/${var.github_repository}"
 }

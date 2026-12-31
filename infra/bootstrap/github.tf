@@ -9,6 +9,7 @@ locals {
       GCP_REGION                     = var.gcp_region
       GCP_WORKLOAD_IDENTITY_PROVIDER = "projects/${data.google_project.current.number}/locations/global/workloadIdentityPools/${google_iam_workload_identity_pool.github.workload_identity_pool_id}/providers/${google_iam_workload_identity_pool_provider.github.workload_identity_pool_provider_id}"
       GCP_SERVICE_ACCOUNT            = google_service_account.github_deploy.email
+      GCP_PREVIEW_SERVICE_ACCOUNT    = google_service_account.github_preview.email
       TF_STATE_BUCKET                = google_storage_bucket.tf_state.name
       CLOUD_RUN_SERVICE              = var.service_name
     },
