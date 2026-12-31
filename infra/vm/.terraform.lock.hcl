@@ -24,7 +24,7 @@ provider "registry.terraform.io/hashicorp/google" {
 
 provider "registry.terraform.io/netbirdio/netbird" {
   version     = "0.0.11"
-  constraints = "~> 0.0.7"
+  constraints = "~> 0.0.11"
   hashes = [
     "h1:F3mPAyx7wMou6iFDCbGKvBFKecB18zLtxz0zoWkFMSI=",
     "h1:PSiA7Ch2w2mksYIbJ388pim3Y49A7wi/Ym4LjmfU6Q4=",

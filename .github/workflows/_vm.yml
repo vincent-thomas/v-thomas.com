@@ -1,0 +1,82 @@
+name: Reusable NixOS VM Validate & Deploy
+
+on:
+  workflow_call:
+    inputs:
+      tf_dir:
+        required: true
+        type: string
+      flake_host:
+        required: true
+        type: string
+      deploy_task:
+        required: true
+        type: string
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+
+jobs:
+  validate:
+    name: Validate Terraform & NixOS flake
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Set up mise
+        uses: jdx/mise-action@v4
+
+      - name: Validate Terraform
+        run: |
+          terraform -chdir="${{ inputs.tf_dir }}" fmt -check -recursive
+          terraform -chdir="${{ inputs.tf_dir }}" init -backend=false -input=false
+          terraform -chdir="${{ inputs.tf_dir }}" validate
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v17
+
+      - name: Evaluate NixOS flake configuration
+        run: |
+          nix eval --raw ".#nixosConfigurations.${{ inputs.flake_host }}.config.system.build.toplevel.drvPath"
+          echo ""
+          nix eval --raw ".#nixosConfigurations.${{ inputs.flake_host }}.config.system.build.diskoScript.drvPath"
+          echo ""
+
+  deploy:
+    name: Reconcile VM & apply NixOS flake
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      github.event_name == 'workflow_dispatch'
+    needs: [validate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Set up mise
+        uses: jdx/mise-action@v4
+
+      - name: Reconcile VM infrastructure and apply NixOS flake
+        env:
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          GCP_REGION: ${{ vars.GCP_REGION }}
+          TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: mise run "${{ inputs.deploy_task }}"

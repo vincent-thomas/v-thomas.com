@@ -204,8 +204,8 @@ run = '''
 #!/usr/bin/env bash
 set -euo pipefail
 key="$(gcloud secrets versions access latest --secret=netbird-setup-key-vt-mbp --project="${GCP_PROJECT_ID:-v-thomas-com}")"
-sudo netbird down || true
-sudo netbird up --management-url https://netbird.h.v-thomas.com --setup-key "$key"
+netbird down || true
+netbird up --management-url https://netbird.h.v-thomas.com --setup-key "$key"
 netbird status
 '''
 

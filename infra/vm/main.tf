@@ -12,7 +12,7 @@ terraform {
     }
     netbird = {
       source  = "netbirdio/netbird"
-      version = "~> 0.0.7"
+      version = "~> 0.0.11"
     }
   }
 }
