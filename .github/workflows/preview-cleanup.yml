@@ -15,6 +15,9 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3
         with:
@@ -31,38 +34,17 @@ jobs:
           CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
           PREVIEW_TAG: pr-${{ github.event.pull_request.number }}
         run: |
-          for attempt in $(seq 1 10); do
-            if ! gcloud run services describe "$CLOUD_RUN_SERVICE" \
-              --project="$GCP_PROJECT_ID" \
-              --region="$GCP_REGION" \
-              --format='value(status.traffic[].tag)' | tr ';' '\n' | grep -qx "$PREVIEW_TAG"; then
-              echo "Preview tag ${PREVIEW_TAG} is not present on ${CLOUD_RUN_SERVICE}."
-              exit 0
-            fi
+          if ! gcloud run services describe "$CLOUD_RUN_SERVICE" \
+            --project="$GCP_PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --format='value(status.traffic[].tag)' | tr ';' '\n' | grep -qx "$PREVIEW_TAG"; then
+            echo "Preview tag ${PREVIEW_TAG} is not present on ${CLOUD_RUN_SERVICE}."
+            exit 0
+          fi
 
-            out="$(mktemp)"
-            set +e
+          bash scripts/cloud-run-retry.sh \
             gcloud run services update-traffic "$CLOUD_RUN_SERVICE" \
               --project="$GCP_PROJECT_ID" \
               --region="$GCP_REGION" \
               --remove-tags="$PREVIEW_TAG" \
-              --quiet 2>&1 | tee "$out"
-            status="${PIPESTATUS[0]}"
-            set -e
-
-            if [ "$status" -eq 0 ]; then
-              rm -f "$out"
-              exit 0
-            fi
-
-            if [ "$attempt" -lt 10 ] && grep -qE 'ABORTED.*Conflict for resource' "$out"; then
-              rm -f "$out"
-              delay="$((attempt * 2 + RANDOM % 4))"
-              echo "Cloud Run resource conflict (attempt ${attempt}/10); retrying in ${delay}s..." >&2
-              sleep "$delay"
-              continue
-            fi
-
-            rm -f "$out"
-            exit "$status"
-          done
+              --quiet
