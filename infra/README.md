@@ -27,7 +27,7 @@ Prerequisites: a GCP project with billing enabled, `gcloud` authenticated as a p
    ```sh
    mise run bootstrap:apply
    ```
-   This declaratively creates the GCS Terraform state bucket (`<gcp_project_id>-tfstate`), the `github-deploy` service account with least-privilege roles, Workload Identity Federation restricted to `vincent-thomas/v-thomas.com`, and all required GitHub Actions repository variables (`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `TF_STATE_BUCKET`, `CLOUD_RUN_SERVICE`, and optionally `CLOUD_RUN_DOMAIN`, `CLOUDFLARE_ZONE_NAME`, and `GOOGLE_SITE_VERIFICATION_TOKEN`). No static GCP secrets are needed.
+   This declaratively creates the GCS Terraform state bucket (`<gcp_project_id>-tfstate`), the `github-deploy` service account with least-privilege roles, Workload Identity Federation restricted to `vincent-thomas/v-thomas.com`, the persistent SOPS age key Secret Manager containers (`nixos-vm-sops-age-key`, `netbird-vm-sops-age-key`), and all required GitHub Actions repository variables (`GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WORKLOAD_IDENTITY_PROVIDER`, `GCP_SERVICE_ACCOUNT`, `TF_STATE_BUCKET`, `CLOUD_RUN_SERVICE`, and optionally `CLOUD_RUN_DOMAIN` and `CLOUDFLARE_ZONE_NAME`). No static GCP secrets are needed.
 
 ## Custom domain & Cloudflare DNS (IaC)
 
@@ -74,19 +74,24 @@ mise run tf:plan
 
 Commit `.terraform.lock.hcl` files when providers are added or updated. Never commit state, plan files, `backend.hcl`, or populated `.tfvars` files.
 
-## NixOS GCP VM (`infra/vm/` + `flake.nix`)
+## NixOS VMs (`infra/netbird/`, `infra/vm/`, `flake.nix`)
 
-The standalone NixOS VM runs in `europe-west1-b` (`n2-standard-2`, nested KVM enabled) inside a dedicated VPC with **no public inbound ports**. Access is handled via **GCP IAP + OS Login** for keyless local admin (`mise run vm:ssh`) and keyless GitHub Actions deploys (via existing WIF in `.github/workflows/nixos-vm.yml`).
+Both VMs share a common GCE NixOS base ([`nix/common/gce-nixos.nix`](../nix/common/gce-nixos.nix)) with `disko`, hybrid BIOS/UEFI GRUB, GCP OS Login SSH certificates, and stateless `sops-nix` (fetching age keys from GCP Secret Manager into `/run` tmpfs):
 
-### Provisioning & ongoing updates
+- **`netbird-vm`** (`infra/netbird/`, `nix/netbird-vm.nix`): `e2-micro` in `europe-west1-b` hosting the self-hosted NetBird control plane (`netbirdio/netbird-server` + `netbirdio/dashboard` via Podman behind native Caddy TLS) at `https://netbird.h.v-thomas.com`. On first boot `netbird-bootstrap.service` creates the admin account from SOPS, deletes the built-in allow-all `Default` policy, and publishes `netbird-admin-pat` to GCP Secret Manager before Caddy opens port 443.
+- **`nixos-vm`** (`infra/vm/`, `nix/nixos-vm.nix`): `n2-standard-2` in `europe-west1-b` (nested KVM, zero public ingress, IAP-only SSH) running dev tools, dotfiles, Rex (`0.0.0.0:7297` behind `wt0`-only firewall), and NetBird connected to `https://netbird.h.v-thomas.com`.
 
-Run `mise run bootstrap:apply` once to create the persistent `nixos-vm-sops-age-key` and `netbird-vm-sops-age-key` Secret Manager containers (populate each once with an `age-keygen -pq=false` keypair whose public key is in `.sops.yaml`). Then deploy the self-hosted NetBird control plane first (`mise run netbird:deploy`), which automatically initializes the admin user, deletes the built-in allow-all `Default` policy, and publishes `netbird-admin-pat` to GCP Secret Manager. `mise run vm:deploy` reads `netbird-admin-pat` directly from Secret Manager and configures groups, ACLs, and reusable setup keys on `https://netbird.h.v-thomas.com`:
+### Deploying & client enrollment
 
 ```sh
+# 1. Deploy self-hosted NetBird (waits for netbird-bootstrap + Caddy readiness)
 mise run netbird:deploy
+
+# 2. Deploy NixOS VM (reads netbird-admin-pat from Secret Manager, creates ACLs & setup keys)
 mise run vm:deploy
 
 # Keyless SSH over GCP IAP + OS Login
+mise run netbird:ssh
 mise run vm:ssh
 
 # Enroll your Mac (vt-mbp) or print the vt-phone setup key
@@ -94,21 +99,19 @@ mise run netbird:enroll-mbp
 mise run netbird:phone-setup-key
 ```
 
-### Destroying & recreating the VM
+### Destroying & recreating
 
-The VM is stateless and can be destroyed and recreated without manual secret re-keying or IP updates (at boot it fetches `netbird-setup-key` and `nixos-vm-sops-age-key` from GCP Secret Manager into `/run` tmpfs and binds Rex on `0.0.0.0:7297` behind the `wt0`-only firewall):
+Keep `infra/bootstrap/` intact (it owns the GCS state bucket and protected SOPS age key containers). Destroy `infra/vm` before `infra/netbird`, and redeploy in reverse order:
 
 ```sh
-# Replace just the VM instance, then re-bootstrap NixOS via kexec + disko
+# Replace just nixos-vm (zero re-enrollment needed for vt-mbp / vt-phone)
 gcloud compute instances delete nixos-vm --project=v-thomas-com --zone=europe-west1-b
 mise run vm:deploy
-```
 
-## Self-hosted NetBird VM (`infra/netbird/` + `nix/netbird-vm.nix`)
-
-A minimal `e2-micro` NixOS VM (`netbird-vm`) hosts the combined NetBird control plane (`netbirdio/netbird-server` + `netbirdio/dashboard` via Podman, behind native NixOS Caddy with automatic Let's Encrypt TLS) at `https://netbird.h.v-thomas.com`:
-
-```sh
-mise run netbird:deploy
-mise run netbird:ssh
+# Full teardown & rebuild of both VMs (then re-enroll vt-mbp & vt-phone)
+NB_PAT="$(gcloud secrets versions access latest --secret=netbird-admin-pat --project=v-thomas-com)" \
+  terraform -chdir=infra/vm destroy
+terraform -chdir=infra/netbird destroy
+mise run netbird:deploy && mise run vm:deploy
+mise run netbird:enroll-mbp
 ```

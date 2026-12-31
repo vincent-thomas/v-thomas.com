@@ -12,6 +12,23 @@ KEXEC_URL="https://github.com/nix-community/nixos-images/releases/download/nixos
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+gvm() {
+  local action="$1"
+  shift
+  gcloud compute instances "$action" "$VM_NAME" \
+    --project="$GCP_PROJECT_ID" \
+    --zone="$GCP_ZONE" \
+    --quiet \
+    "$@"
+}
+
+resize_vm() {
+  local target_type="$1"
+  gvm stop
+  gvm set-machine-type --machine-type="$target_type"
+  gvm start
+}
+
 gssh() {
   gcloud compute ssh "$VM_NAME" \
     --project="$GCP_PROJECT_ID" \
@@ -48,15 +65,11 @@ bootstrap_nixos() {
   work_dir="$(mktemp -d)"
   trap 'if [ -n "${iap_pid:-}" ]; then kill "$iap_pid" 2>/dev/null || true; fi; rm -rf "$work_dir"' RETURN
 
-  orig_machine_type="$(gcloud compute instances describe "$VM_NAME" \
-    --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" \
-    --format='value(machineType.basename())' --quiet)"
+  orig_machine_type="$(gvm describe --format='value(machineType.basename())')"
   case "$orig_machine_type" in
     e2-micro|e2-small|f1-micro|g1-small)
       echo "Temporarily resizing ${VM_NAME} from ${orig_machine_type} to e2-standard-2 for kexec bootstrap..."
-      gcloud compute instances stop "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --quiet
-      gcloud compute instances set-machine-type "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --machine-type=e2-standard-2 --quiet
-      gcloud compute instances start "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --quiet
+      resize_vm e2-standard-2
       wait_for_ssh
       ;;
     *)
@@ -127,16 +140,14 @@ bootstrap_nixos() {
   wait "$iap_pid" 2>/dev/null || true
   iap_pid=""
 
-  instance_id="$(gcloud compute instances describe "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --format='value(id)' --quiet)"
+  instance_id="$(gvm describe --format='value(id)')"
   if [ -n "$instance_id" ] && [ -f "${HOME}/.ssh/google_compute_known_hosts" ]; then
     ssh-keygen -R "compute.${instance_id}" -f "${HOME}/.ssh/google_compute_known_hosts" >/dev/null 2>&1 || true
   fi
 
   if [ -n "$orig_machine_type" ]; then
     echo "Restoring ${VM_NAME} back to ${orig_machine_type}..."
-    gcloud compute instances stop "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --quiet
-    gcloud compute instances set-machine-type "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --machine-type="$orig_machine_type" --quiet
-    gcloud compute instances start "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --quiet
+    resize_vm "$orig_machine_type"
   else
     sleep 15
   fi
@@ -164,9 +175,7 @@ wait_for_netbird_ready() {
     for _ in \$(seq 1 90); do
       state=\"\$(systemctl is-active netbird-bootstrap.service 2>/dev/null || true)\"
       case \"\$state\" in
-        active)
-          break
-          ;;
+        active) break ;;
         failed)
           journalctl -u netbird-bootstrap.service --no-pager >&2
           exit 1
