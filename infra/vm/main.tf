@@ -27,6 +27,27 @@ locals {
   infra_config           = jsondecode(file("${path.module}/../config.json"))
   netbird_management_url = "https://${local.infra_config.netbird_domain}"
   rex_port               = local.infra_config.rex_port
+
+  netbird_peers = {
+    vm = {
+      name           = var.vm_name
+      secret_id      = "netbird-setup-key"
+      expiry_seconds = 7776000 # 90 days
+      usage_limit    = 0
+    }
+    vt_mbp = {
+      name           = "vt-mbp"
+      secret_id      = "netbird-setup-key-vt-mbp"
+      expiry_seconds = 2592000 # 30 days
+      usage_limit    = 1
+    }
+    vt_phone = {
+      name           = "vt-phone"
+      secret_id      = "netbird-setup-key-vt-phone"
+      expiry_seconds = 2592000 # 30 days
+      usage_limit    = 1
+    }
+  }
 }
 
 provider "netbird" {
@@ -150,24 +171,9 @@ resource "google_service_account" "vm" {
   depends_on = [google_project_service.apis["iam.googleapis.com"]]
 }
 
-resource "netbird_group" "vm" {
-  name = var.vm_name
-
-  lifecycle {
-    ignore_changes = [peers]
-  }
-}
-
-resource "netbird_group" "vt_phone" {
-  name = "vt-phone"
-
-  lifecycle {
-    ignore_changes = [peers]
-  }
-}
-
-resource "netbird_group" "vt_mbp" {
-  name = "vt-mbp"
+resource "netbird_group" "peer" {
+  for_each = local.netbird_peers
+  name     = each.value.name
 
   lifecycle {
     ignore_changes = [peers]
@@ -186,10 +192,10 @@ resource "netbird_policy" "vm_access" {
     protocol      = "tcp"
     ports         = ["22", tostring(local.rex_port)]
     sources = [
-      netbird_group.vt_mbp.id,
-      netbird_group.vt_phone.id,
+      netbird_group.peer["vt_mbp"].id,
+      netbird_group.peer["vt_phone"].id,
     ]
-    destinations = [netbird_group.vm.id]
+    destinations = [netbird_group.peer["vm"].id]
   }
 }
 
@@ -204,43 +210,25 @@ resource "netbird_policy" "vt_phone_to_vt_mbp_rex" {
     bidirectional = false
     protocol      = "tcp"
     ports         = [tostring(local.rex_port)]
-    sources       = [netbird_group.vt_phone.id]
-    destinations  = [netbird_group.vt_mbp.id]
+    sources       = [netbird_group.peer["vt_phone"].id]
+    destinations  = [netbird_group.peer["vt_mbp"].id]
   }
 }
 
-resource "netbird_setup_key" "vm" {
-  name           = var.vm_name
+resource "netbird_setup_key" "peer" {
+  for_each       = local.netbird_peers
+  name           = each.value.name
   type           = "reusable"
-  expiry_seconds = 7776000 # 90 days
-  auto_groups    = [netbird_group.vm.id]
+  expiry_seconds = each.value.expiry_seconds
+  auto_groups    = [netbird_group.peer[each.key].id]
   ephemeral      = false
   revoked        = false
-  usage_limit    = 0
-}
-
-resource "netbird_setup_key" "vt_mbp" {
-  name           = "vt-mbp"
-  type           = "reusable"
-  expiry_seconds = 2592000 # 30 days
-  auto_groups    = [netbird_group.vt_mbp.id]
-  ephemeral      = false
-  revoked        = false
-  usage_limit    = 1
-}
-
-resource "netbird_setup_key" "vt_phone" {
-  name           = "vt-phone"
-  type           = "reusable"
-  expiry_seconds = 2592000 # 30 days
-  auto_groups    = [netbird_group.vt_phone.id]
-  ephemeral      = false
-  revoked        = false
-  usage_limit    = 1
+  usage_limit    = each.value.usage_limit
 }
 
 resource "google_secret_manager_secret" "netbird_setup_key" {
-  secret_id = "netbird-setup-key"
+  for_each  = local.netbird_peers
+  secret_id = each.value.secret_id
 
   replication {
     auto {}
@@ -250,43 +238,74 @@ resource "google_secret_manager_secret" "netbird_setup_key" {
 }
 
 resource "google_secret_manager_secret_version" "netbird_setup_key" {
-  secret      = google_secret_manager_secret.netbird_setup_key.id
-  secret_data = netbird_setup_key.vm.key
+  for_each    = local.netbird_peers
+  secret      = google_secret_manager_secret.netbird_setup_key[each.key].id
+  secret_data = netbird_setup_key.peer[each.key].key
 }
 
-resource "google_secret_manager_secret" "netbird_setup_key_vt_mbp" {
-  secret_id = "netbird-setup-key-vt-mbp"
-
-  replication {
-    auto {}
-  }
-
-  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+moved {
+  from = netbird_group.vm
+  to   = netbird_group.peer["vm"]
 }
 
-resource "google_secret_manager_secret_version" "netbird_setup_key_vt_mbp" {
-  secret      = google_secret_manager_secret.netbird_setup_key_vt_mbp.id
-  secret_data = netbird_setup_key.vt_mbp.key
+moved {
+  from = netbird_group.vt_mbp
+  to   = netbird_group.peer["vt_mbp"]
 }
 
-resource "google_secret_manager_secret" "netbird_setup_key_vt_phone" {
-  secret_id = "netbird-setup-key-vt-phone"
-
-  replication {
-    auto {}
-  }
-
-  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+moved {
+  from = netbird_group.vt_phone
+  to   = netbird_group.peer["vt_phone"]
 }
 
-resource "google_secret_manager_secret_version" "netbird_setup_key_vt_phone" {
-  secret      = google_secret_manager_secret.netbird_setup_key_vt_phone.id
-  secret_data = netbird_setup_key.vt_phone.key
+moved {
+  from = netbird_setup_key.vm
+  to   = netbird_setup_key.peer["vm"]
+}
+
+moved {
+  from = netbird_setup_key.vt_mbp
+  to   = netbird_setup_key.peer["vt_mbp"]
+}
+
+moved {
+  from = netbird_setup_key.vt_phone
+  to   = netbird_setup_key.peer["vt_phone"]
+}
+
+moved {
+  from = google_secret_manager_secret.netbird_setup_key
+  to   = google_secret_manager_secret.netbird_setup_key["vm"]
+}
+
+moved {
+  from = google_secret_manager_secret.netbird_setup_key_vt_mbp
+  to   = google_secret_manager_secret.netbird_setup_key["vt_mbp"]
+}
+
+moved {
+  from = google_secret_manager_secret.netbird_setup_key_vt_phone
+  to   = google_secret_manager_secret.netbird_setup_key["vt_phone"]
+}
+
+moved {
+  from = google_secret_manager_secret_version.netbird_setup_key
+  to   = google_secret_manager_secret_version.netbird_setup_key["vm"]
+}
+
+moved {
+  from = google_secret_manager_secret_version.netbird_setup_key_vt_mbp
+  to   = google_secret_manager_secret_version.netbird_setup_key["vt_mbp"]
+}
+
+moved {
+  from = google_secret_manager_secret_version.netbird_setup_key_vt_phone
+  to   = google_secret_manager_secret_version.netbird_setup_key["vt_phone"]
 }
 
 resource "google_secret_manager_secret_iam_member" "vm_netbird_secret_accessor" {
   project   = var.gcp_project_id
-  secret_id = google_secret_manager_secret.netbird_setup_key.secret_id
+  secret_id = google_secret_manager_secret.netbird_setup_key["vm"].secret_id
   role      = "roles/secretmanager.secretAccessor"
   member    = "serviceAccount:${google_service_account.vm.email}"
 }
