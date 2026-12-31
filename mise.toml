@@ -189,3 +189,11 @@ run = "bash scripts/vm-deploy.sh"
 [tasks."vm:ssh"]
 description = "SSH into the NixOS GCP VM over IAP + OS Login"
 run = 'gcloud compute ssh "${VM_NAME:-nixos-vm}" --project="${GCP_PROJECT_ID:-v-thomas-com}" --zone="${GCP_ZONE:-europe-west1-b}" --tunnel-through-iap'
+
+[tasks."netbird:deploy"]
+description = "Reconcile self-hosted NetBird GCP VM Terraform, bootstrap NixOS if needed, and apply the flake"
+run = "TF_DIR=infra/netbird VM_NAME=netbird-vm FLAKE_HOST=netbird-vm bash scripts/vm-deploy.sh"
+
+[tasks."netbird:ssh"]
+description = "SSH into the self-hosted NetBird GCP VM over IAP + OS Login"
+run = 'gcloud compute ssh "${VM_NAME:-netbird-vm}" --project="${GCP_PROJECT_ID:-v-thomas-com}" --zone="${GCP_ZONE:-europe-west1-b}" --tunnel-through-iap'

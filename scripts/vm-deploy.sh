@@ -5,7 +5,8 @@ GCP_PROJECT_ID="${GCP_PROJECT_ID:-v-thomas-com}"
 GCP_REGION="${GCP_REGION:-europe-west1}"
 GCP_ZONE="${GCP_ZONE:-${GCP_REGION}-b}"
 VM_NAME="${VM_NAME:-nixos-vm}"
-FLAKE_HOST="${FLAKE_HOST:-nixos-vm}"
+FLAKE_HOST="${FLAKE_HOST:-$VM_NAME}"
+TF_DIR="${TF_DIR:-infra/vm}"
 TF_STATE_BUCKET="${TF_STATE_BUCKET:-${GCP_PROJECT_ID}-tfstate}"
 KEXEC_URL="https://github.com/nix-community/nixos-images/releases/download/nixos-26.11/nixos-kexec-installer-noninteractive-x86_64-linux.tar.gz"
 
@@ -91,11 +92,19 @@ bootstrap_nixos() {
   kexec_ssh "bash -euo pipefail -c '
     disko_script=\"\$(nix --extra-experimental-features \"nix-command flakes\" build --no-link --print-out-paths \"path:/tmp/flake#nixosConfigurations.${FLAKE_HOST}.config.system.build.diskoScript\")\"
     \"\$disko_script\"
+    dd if=/dev/zero of=/mnt/.bootstrap-swap bs=1M count=2048 status=none
+    chmod 600 /mnt/.bootstrap-swap
+    mkswap /mnt/.bootstrap-swap >/dev/null
+    swapon /mnt/.bootstrap-swap
+    cleanup_swap() { swapoff /mnt/.bootstrap-swap 2>/dev/null || true; rm -f /mnt/.bootstrap-swap; }
+    trap cleanup_swap EXIT
     mkdir -p /mnt/etc/nixos-flake && cp -a /tmp/flake/. /mnt/etc/nixos-flake/
     nixos-install --root /mnt --no-root-passwd --no-channel-copy \
       --option extra-substituters \"https://cache.numtide.com\" \
       --option extra-trusted-public-keys \"niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=\" \
       --flake \"path:/mnt/etc/nixos-flake#${FLAKE_HOST}\"
+    cleanup_swap
+    trap - EXIT
     sync
     nohup sh -c \"sleep 2 && reboot\" >/dev/null 2>&1 &
   '"
@@ -132,8 +141,8 @@ export TF_VAR_gcp_region="$GCP_REGION"
 export TF_VAR_gcp_zone="$GCP_ZONE"
 export TF_VAR_vm_name="$VM_NAME"
 
-terraform -chdir="${ROOT_DIR}/infra/vm" init -input=false -backend-config="bucket=${TF_STATE_BUCKET}"
-terraform -chdir="${ROOT_DIR}/infra/vm" apply -input=false -auto-approve
+terraform -chdir="${ROOT_DIR}/${TF_DIR}" init -input=false -backend-config="bucket=${TF_STATE_BUCKET}"
+terraform -chdir="${ROOT_DIR}/${TF_DIR}" apply -input=false -auto-approve
 
 wait_for_ssh
 if gssh --command='test -f /etc/NIXOS' 2>/dev/null; then

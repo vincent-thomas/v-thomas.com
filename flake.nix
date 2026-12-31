@@ -42,6 +42,15 @@
         ];
       };
 
+      nixosConfigurations.netbird-vm = nixpkgs.lib.nixosSystem {
+        inherit system;
+        modules = [
+          disko.nixosModules.disko
+          sops-nix.nixosModules.sops
+          ./nix/netbird-vm.nix
+        ];
+      };
+
       formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt;
     };
 }

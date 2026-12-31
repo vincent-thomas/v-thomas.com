@@ -124,3 +124,17 @@ resource "google_secret_manager_secret" "nixos_vm_sops_age_key" {
 
   depends_on = [google_project_service.bootstrap_apis["secretmanager.googleapis.com"]]
 }
+
+resource "google_secret_manager_secret" "netbird_vm_sops_age_key" {
+  secret_id = "netbird-vm-sops-age-key"
+
+  replication {
+    auto {}
+  }
+
+  lifecycle {
+    prevent_destroy = true
+  }
+
+  depends_on = [google_project_service.bootstrap_apis["secretmanager.googleapis.com"]]
+}
