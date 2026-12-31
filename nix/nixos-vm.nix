@@ -3,12 +3,14 @@
   dotfiles,
   lib,
   llm-agents,
+  netbirdDomain,
   pkgs,
   ...
 }:
 let
   agentPkgs = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
   fetchGcpSecret = import ./common/fetch-gcp-secret.nix { inherit pkgs; };
+  rexPort = 7297;
   netbirdConfigTrigger = [
     config.environment.etc."netbird/config.d/50-nixos.json".source
   ];
@@ -29,7 +31,7 @@ in
   };
 
   networking.firewall = {
-    interfaces.wt0.allowedTCPPorts = [ 7297 ];
+    interfaces.wt0.allowedTCPPorts = [ rexPort ];
     checkReversePath = "loose";
   };
 
@@ -72,10 +74,10 @@ in
     enable = true;
     ui.enable = false;
     clients.default = {
-      environment.NB_MANAGEMENT_URL = "https://netbird.h.v-thomas.com";
+      environment.NB_MANAGEMENT_URL = "https://${netbirdDomain}";
       config.ManagementURL = {
         Scheme = "https";
-        Host = "netbird.h.v-thomas.com:443";
+        Host = "${netbirdDomain}:443";
       };
       login = {
         enable = true;
@@ -109,7 +111,7 @@ in
     enable = true;
     user = "vt";
     group = "users";
-    extraListen = [ "0.0.0.0:7297" ];
+    extraListen = [ "0.0.0.0:${toString rexPort}" ];
     allowAnonymous = true;
   };
 

@@ -29,11 +29,12 @@
     }:
     let
       system = "x86_64-linux";
+      netbirdDomain = "netbird.h.v-thomas.com";
     in
     {
       nixosConfigurations.nixos-vm = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit dotfiles llm-agents; };
+        specialArgs = { inherit dotfiles llm-agents netbirdDomain; };
         modules = [
           disko.nixosModules.disko
           rex.nixosModules.default
@@ -44,6 +45,7 @@
 
       nixosConfigurations.netbird-vm = nixpkgs.lib.nixosSystem {
         inherit system;
+        specialArgs = { inherit netbirdDomain; };
         modules = [
           disko.nixosModules.disko
           sops-nix.nixosModules.sops

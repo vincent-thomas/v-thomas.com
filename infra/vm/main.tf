@@ -180,6 +180,11 @@ resource "netbird_group" "vt_mbp" {
   }
 }
 
+variable "rex_port" {
+  type    = number
+  default = 7297
+}
+
 resource "netbird_policy" "vm_access" {
   name    = "${var.vm_name}-access"
   enabled = true
@@ -190,7 +195,7 @@ resource "netbird_policy" "vm_access" {
     enabled       = true
     bidirectional = false
     protocol      = "tcp"
-    ports         = ["22", "7297"]
+    ports         = ["22", tostring(var.rex_port)]
     sources = [
       netbird_group.vt_mbp.id,
       netbird_group.vt_phone.id,
@@ -209,7 +214,7 @@ resource "netbird_policy" "vt_phone_to_vt_mbp_rex" {
     enabled       = true
     bidirectional = false
     protocol      = "tcp"
-    ports         = ["7297"]
+    ports         = [tostring(var.rex_port)]
     sources       = [netbird_group.vt_phone.id]
     destinations  = [netbird_group.vt_mbp.id]
   }
