@@ -158,6 +158,34 @@ apply_flake() {
   '"
 }
 
+wait_for_netbird_ready() {
+  echo "Waiting for netbird-bootstrap.service and caddy.service on ${VM_NAME}..."
+  gssh --command="sudo bash -euo pipefail -c '
+    for _ in \$(seq 1 90); do
+      state=\"\$(systemctl is-active netbird-bootstrap.service 2>/dev/null || true)\"
+      case \"\$state\" in
+        active)
+          break
+          ;;
+        failed)
+          journalctl -u netbird-bootstrap.service --no-pager >&2
+          exit 1
+          ;;
+      esac
+      sleep 3
+    done
+    systemctl is-active --quiet netbird-bootstrap.service
+    for _ in \$(seq 1 30); do
+      if systemctl is-active --quiet caddy.service && curl -fsS http://127.0.0.1:8081/api/instance >/dev/null 2>&1; then
+        exit 0
+      fi
+      sleep 2
+    done
+    echo \"Timed out waiting for Caddy / NetBird API on ${VM_NAME}.\" >&2
+    exit 1
+  '"
+}
+
 export TF_VAR_gcp_project_id="$GCP_PROJECT_ID"
 export TF_VAR_gcp_region="$GCP_REGION"
 export TF_VAR_gcp_zone="$GCP_ZONE"
@@ -176,4 +204,8 @@ if gssh --command='test -f /etc/NIXOS' 2>/dev/null; then
   apply_flake
 else
   bootstrap_nixos
+fi
+
+if [ "$FLAKE_HOST" = "netbird-vm" ]; then
+  wait_for_netbird_ready
 fi
