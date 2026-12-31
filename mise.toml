@@ -197,3 +197,18 @@ run = "TF_DIR=infra/netbird VM_NAME=netbird-vm FLAKE_HOST=netbird-vm bash script
 [tasks."netbird:ssh"]
 description = "SSH into the self-hosted NetBird GCP VM over IAP + OS Login"
 run = 'gcloud compute ssh "${VM_NAME:-netbird-vm}" --project="${GCP_PROJECT_ID:-v-thomas-com}" --zone="${GCP_ZONE:-europe-west1-b}" --tunnel-through-iap'
+
+[tasks."netbird:enroll-mbp"]
+description = "Enroll this Mac (vt-mbp) into self-hosted NetBird using its IaC setup key"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+key="$(gcloud secrets versions access latest --secret=netbird-setup-key-vt-mbp --project="${GCP_PROJECT_ID:-v-thomas-com}")"
+sudo netbird down || true
+sudo netbird up --management-url https://netbird.h.v-thomas.com --setup-key "$key"
+netbird status
+'''
+
+[tasks."netbird:phone-setup-key"]
+description = "Print the self-hosted NetBird setup key for vt-phone from GCP Secret Manager"
+run = 'gcloud secrets versions access latest --secret=netbird-setup-key-vt-phone --project="${GCP_PROJECT_ID:-v-thomas-com}"'

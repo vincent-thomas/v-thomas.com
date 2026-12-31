@@ -2,7 +2,7 @@
 
 This directory contains four Terraform root modules for the project's Google Cloud infrastructure:
 
-- `infra/bootstrap/` — one-time project and GitHub Actions bootstrap (run locally as a project admin): GCS state bucket, GitHub Actions deploy service account, least-privilege IAM bindings, Workload Identity Federation (OIDC), a scoped Cloudflare DNS API token (`cloudflare_api_token`), persistent SOPS age key Secret Manager containers (`nixos-vm-sops-age-key`, `netbird-vm-sops-age-key`), and GitHub Actions repository variables + secrets (`CLOUDFLARE_API_TOKEN`, `NB_PAT`).
+- `infra/bootstrap/` — one-time project and GitHub Actions bootstrap (run locally as a project admin): GCS state bucket, GitHub Actions deploy service account, least-privilege IAM bindings, Workload Identity Federation (OIDC), a scoped Cloudflare DNS API token (`cloudflare_api_token`), persistent SOPS age key Secret Manager containers (`nixos-vm-sops-age-key`, `netbird-vm-sops-age-key`), and GitHub Actions repository variables + `CLOUDFLARE_API_TOKEN` secret.
 - `infra/` — Cloud Run website infrastructure (run by GitHub Actions on every push to `main`, GCS state prefix `production`): required GCP APIs, Artifact Registry Docker repository (with cleanup policies for old untagged and `pr-*` images), zero-privilege Cloud Run runtime service account (`v-thomas-com-run`), Cloud Run v2 service (`v-thomas-com`), public `roles/run.invoker` IAM, optional Cloud Run custom domain mapping (`domain_name`), and optional Cloudflare DNS records (`infra/dns.tf`) for both Google Search Console TXT verification and Cloud Run domain mapping (`A`/`AAAA` for apex, `CNAME` for subdomains, `proxied = false`).
 - `infra/netbird/` — minimal self-hosted NetBird control plane VM (`e2-micro` in `europe-west1-b`, GCS state prefix `netbird`): dedicated VPC (`netbird-vm-net`), IAP-only SSH + public `80/443/tcp` & `3478/udp` (STUN), static IPv4, Cloudflare DNS `A` record (`netbird.h.v-thomas.com`, `proxied = false`), and least-privilege VM SA with access to `netbird-vm-sops-age-key`. Configured declaratively by `flake.nix` (`nixosConfigurations.netbird-vm`) + `nix/netbird-vm.nix` (Caddy TLS + Podman `netbird-server` & `dashboard`).
 - `infra/vm/` — standalone NixOS GCE VM infrastructure (GCS state prefix `vm`): dedicated VPC + subnet with zero public ingress ports, IAP-only SSH firewall (`35.235.240.0/20`), least-privilege VM service account (`nixos-vm`), and an `n2-standard-2` VM (nested KVM enabled) with ephemeral external IPv4 and GCP OS Login enabled. Configured declaratively by the root `flake.nix` and `nix/` modules.
@@ -80,15 +80,18 @@ The standalone NixOS VM runs in `europe-west1-b` (`n2-standard-2`, nested KVM en
 
 ### Provisioning & ongoing updates
 
-Export a NetBird admin PAT (`NB_PAT`) and run `mise run bootstrap:apply` once — Terraform creates a dedicated NetBird service user + API token (written to the `NB_PAT` GitHub Actions secret) and the persistent `nixos-vm-sops-age-key` Secret Manager container. Populate `nixos-vm-sops-age-key` once with an `age` keypair (`age-keygen -pq=false`) whose public key is listed as `&nixos_vm` in `.sops.yaml`. Then deploy the VM:
+Run `mise run bootstrap:apply` once to create the persistent `nixos-vm-sops-age-key` and `netbird-vm-sops-age-key` Secret Manager containers (populate each once with an `age-keygen -pq=false` keypair whose public key is in `.sops.yaml`). Then deploy the self-hosted NetBird control plane first (`mise run netbird:deploy`), which automatically initializes the admin user, deletes the built-in allow-all `Default` policy, and publishes `netbird-admin-pat` to GCP Secret Manager. `mise run vm:deploy` reads `netbird-admin-pat` directly from Secret Manager and configures groups, ACLs, and reusable setup keys on `https://netbird.h.v-thomas.com`:
 
 ```sh
-export NB_PAT="..."
-mise run bootstrap:apply
+mise run netbird:deploy
 mise run vm:deploy
 
 # Keyless SSH over GCP IAP + OS Login
 mise run vm:ssh
+
+# Enroll your Mac (vt-mbp) or print the vt-phone setup key
+mise run netbird:enroll-mbp
+mise run netbird:phone-setup-key
 ```
 
 ### Destroying & recreating the VM

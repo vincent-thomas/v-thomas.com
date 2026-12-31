@@ -23,7 +23,14 @@ provider "google" {
   zone    = var.gcp_zone
 }
 
-provider "netbird" {}
+provider "netbird" {
+  management_url = var.netbird_management_url
+}
+
+variable "netbird_management_url" {
+  type    = string
+  default = "https://netbird.h.v-thomas.com"
+}
 
 variable "gcp_project_id" {
   type = string
@@ -105,28 +112,6 @@ resource "google_service_account" "vm" {
   depends_on = [google_project_service.apis["iam.googleapis.com"]]
 }
 
-data "netbird_group" "all" {
-  name = "All"
-}
-
-# Disable NetBird's built-in All->All policy so only explicit policies (like vm_access) apply.
-resource "netbird_policy" "default" {
-  name        = "Default"
-  description = "This is a default rule that allows connections between all the resources"
-  enabled     = false
-
-  rule {
-    name          = "Default"
-    description   = "This is a default rule that allows connections between all the resources"
-    action        = "accept"
-    enabled       = false
-    bidirectional = true
-    protocol      = "all"
-    sources       = [data.netbird_group.all.id]
-    destinations  = [data.netbird_group.all.id]
-  }
-}
-
 resource "netbird_group" "vm" {
   name = var.vm_name
 
@@ -135,17 +120,20 @@ resource "netbird_group" "vm" {
   }
 }
 
-data "netbird_peer" "ssh_clients" {
-  for_each = toset([
-    "vt-mbp",
-    "vt-phone",
-  ])
-  name = each.value
+resource "netbird_group" "vt_phone" {
+  name = "vt-phone"
+
+  lifecycle {
+    ignore_changes = [peers]
+  }
 }
 
-resource "netbird_group" "ssh_clients" {
-  name  = "${var.vm_name}-ssh-clients"
-  peers = [for p in data.netbird_peer.ssh_clients : p.id]
+resource "netbird_group" "vt_mbp" {
+  name = "vt-mbp"
+
+  lifecycle {
+    ignore_changes = [peers]
+  }
 }
 
 resource "netbird_policy" "vm_access" {
@@ -153,25 +141,18 @@ resource "netbird_policy" "vm_access" {
   enabled = true
 
   rule {
-    name          = "Allow SSH and Rex from ${var.vm_name}-ssh-clients to ${var.vm_name}"
+    name          = "Allow SSH and Rex from vt-mbp and vt-phone to ${var.vm_name}"
     action        = "accept"
     enabled       = true
     bidirectional = false
     protocol      = "tcp"
     ports         = ["22", "7297"]
-    sources       = [netbird_group.ssh_clients.id]
-    destinations  = [netbird_group.vm.id]
+    sources = [
+      netbird_group.vt_mbp.id,
+      netbird_group.vt_phone.id,
+    ]
+    destinations = [netbird_group.vm.id]
   }
-}
-
-resource "netbird_group" "vt_phone" {
-  name  = "vt-phone"
-  peers = [data.netbird_peer.ssh_clients["vt-phone"].id]
-}
-
-resource "netbird_group" "vt_mbp" {
-  name  = "vt-mbp"
-  peers = [data.netbird_peer.ssh_clients["vt-mbp"].id]
 }
 
 resource "netbird_policy" "vt_phone_to_vt_mbp_rex" {
@@ -200,6 +181,26 @@ resource "netbird_setup_key" "vm" {
   usage_limit    = 0
 }
 
+resource "netbird_setup_key" "vt_mbp" {
+  name           = "vt-mbp"
+  type           = "reusable"
+  expiry_seconds = 0
+  auto_groups    = [netbird_group.vt_mbp.id]
+  ephemeral      = false
+  revoked        = false
+  usage_limit    = 0
+}
+
+resource "netbird_setup_key" "vt_phone" {
+  name           = "vt-phone"
+  type           = "reusable"
+  expiry_seconds = 0
+  auto_groups    = [netbird_group.vt_phone.id]
+  ephemeral      = false
+  revoked        = false
+  usage_limit    = 0
+}
+
 resource "google_secret_manager_secret" "netbird_setup_key" {
   secret_id = "netbird-setup-key"
 
@@ -213,6 +214,36 @@ resource "google_secret_manager_secret" "netbird_setup_key" {
 resource "google_secret_manager_secret_version" "netbird_setup_key" {
   secret      = google_secret_manager_secret.netbird_setup_key.id
   secret_data = netbird_setup_key.vm.key
+}
+
+resource "google_secret_manager_secret" "netbird_setup_key_vt_mbp" {
+  secret_id = "netbird-setup-key-vt-mbp"
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+}
+
+resource "google_secret_manager_secret_version" "netbird_setup_key_vt_mbp" {
+  secret      = google_secret_manager_secret.netbird_setup_key_vt_mbp.id
+  secret_data = netbird_setup_key.vt_mbp.key
+}
+
+resource "google_secret_manager_secret" "netbird_setup_key_vt_phone" {
+  secret_id = "netbird-setup-key-vt-phone"
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+}
+
+resource "google_secret_manager_secret_version" "netbird_setup_key_vt_phone" {
+  secret      = google_secret_manager_secret.netbird_setup_key_vt_phone.id
+  secret_data = netbird_setup_key.vt_phone.key
 }
 
 resource "google_secret_manager_secret_iam_member" "vm_netbird_secret_accessor" {
