@@ -17,6 +17,9 @@ jobs:
   build:
     name: Build
     runs-on: ubuntu-latest
+    env:
+      CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
+      IMAGE_REPO: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
     permissions:
       contents: read
       deployments: write
@@ -67,7 +70,6 @@ jobs:
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_REGION: ${{ vars.GCP_REGION }}
-          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
           CLOUD_RUN_DOMAIN: ${{ vars.CLOUD_RUN_DOMAIN }}
           CLOUDFLARE_ZONE_NAME: ${{ vars.CLOUDFLARE_ZONE_NAME }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -93,7 +95,6 @@ jobs:
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_REGION: ${{ vars.GCP_REGION }}
-          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
           PREVIEW_TAG: pr-${{ github.event.pull_request.number }}
         run: |
           if ! service_url="$(gcloud run services describe "$CLOUD_RUN_SERVICE" \
@@ -131,7 +132,7 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: >-
-            ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}:pr-${{ github.event.pull_request.number }}
+            ${{ env.IMAGE_REPO }}:pr-${{ github.event.pull_request.number }}
           build-args: |
             SITE_URL=${{ steps.preview_site.outputs.url }}
           cache-from: type=gha
@@ -146,9 +147,8 @@ jobs:
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_REGION: ${{ vars.GCP_REGION }}
-          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
           PREVIEW_TAG: pr-${{ github.event.pull_request.number }}
-          IMAGE_URI: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}@${{ steps.build_preview.outputs.digest }}
+          IMAGE_URI: ${{ env.IMAGE_REPO }}@${{ steps.build_preview.outputs.digest }}
         run: |
           bash scripts/cloud-run-retry.sh \
             gcloud run deploy "$CLOUD_RUN_SERVICE" \
@@ -215,8 +215,8 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}:${{ github.sha }}
-            ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}:latest
+            ${{ env.IMAGE_REPO }}:${{ github.sha }}
+            ${{ env.IMAGE_REPO }}:latest
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -225,10 +225,9 @@ jobs:
         env:
           GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
           GCP_REGION: ${{ vars.GCP_REGION }}
-          CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}
           CLOUD_RUN_DOMAIN: ${{ vars.CLOUD_RUN_DOMAIN }}
           CLOUDFLARE_ZONE_NAME: ${{ vars.CLOUDFLARE_ZONE_NAME }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
-          IMAGE_URI: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}/${{ vars.CLOUD_RUN_SERVICE || 'v-thomas-com' }}@${{ steps.build_prod.outputs.digest }}
+          IMAGE_URI: ${{ env.IMAGE_REPO }}@${{ steps.build_prod.outputs.digest }}
         run: mise run ci:deploy
