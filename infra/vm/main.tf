@@ -136,41 +136,6 @@ module "vm" {
   enable_nested_virtualization = true
 }
 
-moved {
-  from = google_project_service.apis
-  to   = module.vm.google_project_service.apis
-}
-
-moved {
-  from = google_compute_network.vm
-  to   = module.vm.google_compute_network.vm
-}
-
-moved {
-  from = google_compute_subnetwork.vm
-  to   = module.vm.google_compute_subnetwork.vm
-}
-
-moved {
-  from = google_compute_firewall.allow_iap_ssh
-  to   = module.vm.google_compute_firewall.allow_iap_ssh
-}
-
-moved {
-  from = google_service_account.vm
-  to   = module.vm.google_service_account.vm
-}
-
-moved {
-  from = google_secret_manager_secret_iam_member.vm_sops_age_key_accessor
-  to   = module.vm.google_secret_manager_secret_iam_member.sops_age_key_accessor
-}
-
-moved {
-  from = google_compute_instance.vm
-  to   = module.vm.google_compute_instance.vm
-}
-
 resource "netbird_group" "peer" {
   for_each = local.netbird_peers
   name     = each.value.name
@@ -241,66 +206,6 @@ resource "google_secret_manager_secret_version" "netbird_setup_key" {
   for_each    = local.netbird_peers
   secret      = google_secret_manager_secret.netbird_setup_key[each.key].id
   secret_data = netbird_setup_key.peer[each.key].key
-}
-
-moved {
-  from = netbird_group.vm
-  to   = netbird_group.peer["vm"]
-}
-
-moved {
-  from = netbird_group.vt_mbp
-  to   = netbird_group.peer["vt_mbp"]
-}
-
-moved {
-  from = netbird_group.vt_phone
-  to   = netbird_group.peer["vt_phone"]
-}
-
-moved {
-  from = netbird_setup_key.vm
-  to   = netbird_setup_key.peer["vm"]
-}
-
-moved {
-  from = netbird_setup_key.vt_mbp
-  to   = netbird_setup_key.peer["vt_mbp"]
-}
-
-moved {
-  from = netbird_setup_key.vt_phone
-  to   = netbird_setup_key.peer["vt_phone"]
-}
-
-moved {
-  from = google_secret_manager_secret.netbird_setup_key
-  to   = google_secret_manager_secret.netbird_setup_key["vm"]
-}
-
-moved {
-  from = google_secret_manager_secret.netbird_setup_key_vt_mbp
-  to   = google_secret_manager_secret.netbird_setup_key["vt_mbp"]
-}
-
-moved {
-  from = google_secret_manager_secret.netbird_setup_key_vt_phone
-  to   = google_secret_manager_secret.netbird_setup_key["vt_phone"]
-}
-
-moved {
-  from = google_secret_manager_secret_version.netbird_setup_key
-  to   = google_secret_manager_secret_version.netbird_setup_key["vm"]
-}
-
-moved {
-  from = google_secret_manager_secret_version.netbird_setup_key_vt_mbp
-  to   = google_secret_manager_secret_version.netbird_setup_key["vt_mbp"]
-}
-
-moved {
-  from = google_secret_manager_secret_version.netbird_setup_key_vt_phone
-  to   = google_secret_manager_secret_version.netbird_setup_key["vt_phone"]
 }
 
 resource "google_secret_manager_secret_iam_member" "vm_netbird_secret_accessor" {
