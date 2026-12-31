@@ -57,7 +57,7 @@ wait_for_ssh() {
 }
 
 stream_flake() {
-  COPYFILE_DISABLE=1 tar -czf - -C "$ROOT_DIR" flake.nix flake.lock nix
+  COPYFILE_DISABLE=1 tar -czf - -C "$ROOT_DIR" flake.nix flake.lock nix infra/config.json
 }
 
 bootstrap_nixos() {

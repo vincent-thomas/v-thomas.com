@@ -29,12 +29,14 @@
     }:
     let
       system = "x86_64-linux";
-      netbirdDomain = "netbird.h.v-thomas.com";
+      infraConfig = builtins.fromJSON (builtins.readFile ./infra/config.json);
+      netbirdDomain = infraConfig.netbird_domain;
+      rexPort = infraConfig.rex_port;
     in
     {
       nixosConfigurations.nixos-vm = nixpkgs.lib.nixosSystem {
         inherit system;
-        specialArgs = { inherit dotfiles llm-agents netbirdDomain; };
+        specialArgs = { inherit dotfiles llm-agents netbirdDomain rexPort; };
         modules = [
           disko.nixosModules.disko
           rex.nixosModules.default

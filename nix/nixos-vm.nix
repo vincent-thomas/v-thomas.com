@@ -5,12 +5,12 @@
   llm-agents,
   netbirdDomain,
   pkgs,
+  rexPort,
   ...
 }:
 let
   agentPkgs = llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
   fetchGcpSecret = import ./common/fetch-gcp-secret.nix { inherit pkgs; };
-  rexPort = 7297;
   netbirdConfigTrigger = [
     config.environment.etc."netbird/config.d/50-nixos.json".source
   ];
