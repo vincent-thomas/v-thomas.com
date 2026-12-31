@@ -1,4 +1,5 @@
 {
+  config,
   dotfiles,
   lib,
   llm-agents,
@@ -229,15 +230,34 @@ in
   services.netbird = {
     enable = true;
     ui.enable = false;
-    clients.default.login = {
-      enable = true;
-      setupKeyFile = "/run/netbird-setup-key/key";
-      systemdDependencies = [ "netbird-setup-key.service" ];
+    clients.default = {
+      environment.NB_MANAGEMENT_URL = "https://netbird.h.v-thomas.com";
+      config.ManagementURL = {
+        Scheme = "https";
+        Host = "netbird.h.v-thomas.com:443";
+      };
+      login = {
+        enable = true;
+        setupKeyFile = "/run/netbird-setup-key/key";
+        systemdDependencies = [ "netbird-setup-key.service" ];
+      };
     };
   };
 
-  # Ensure `nixos-rebuild switch` runs login even when netbird.service is already active.
-  systemd.services.netbird-login.wantedBy = [ "multi-user.target" ];
+  # Ensure `nixos-rebuild switch` restarts NetBird + refreshes setup key + re-enrolls
+  # whenever the management server URL changes.
+  systemd.services.netbird.restartTriggers = [
+    config.environment.etc."netbird/config.d/50-nixos.json".source
+  ];
+  systemd.services.netbird-setup-key.restartTriggers = [
+    config.environment.etc."netbird/config.d/50-nixos.json".source
+  ];
+  systemd.services.netbird-login = {
+    wantedBy = [ "multi-user.target" ];
+    restartTriggers = [
+      config.environment.etc."netbird/config.d/50-nixos.json".source
+    ];
+  };
 
   systemd.services.netbird-setup-key = {
     description = "Fetch NetBird setup key from GCP Secret Manager";

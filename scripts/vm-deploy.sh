@@ -163,6 +163,11 @@ export TF_VAR_gcp_region="$GCP_REGION"
 export TF_VAR_gcp_zone="$GCP_ZONE"
 export TF_VAR_vm_name="$VM_NAME"
 
+if [ "$TF_DIR" = "infra/vm" ] && [ -z "${NB_PAT:-}" ]; then
+  NB_PAT="$(gcloud secrets versions access latest --secret=netbird-admin-pat --project="$GCP_PROJECT_ID")"
+  export NB_PAT
+fi
+
 terraform -chdir="${ROOT_DIR}/${TF_DIR}" init -input=false -backend-config="bucket=${TF_STATE_BUCKET}"
 terraform -chdir="${ROOT_DIR}/${TF_DIR}" apply -input=false -auto-approve
 

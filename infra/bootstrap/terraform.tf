@@ -18,9 +18,5 @@ terraform {
       source  = "hashicorp/google"
       version = "~> 8.12.0"
     }
-    netbird = {
-      source  = "netbirdio/netbird"
-      version = "~> 0.0.11"
-    }
   }
 }
