@@ -16,6 +16,17 @@ in
   networking.hostName = "netbird-vm";
   time.timeZone = "UTC";
 
+  # Prevent dhcpcd from assigning IPv4LL (169.254.0.0/16) to Podman veth interfaces,
+  # which would hijack routes to the GCE metadata server (169.254.169.254).
+  networking.dhcpcd = {
+    denyInterfaces = [
+      "veth*"
+      "podman*"
+      "cni*"
+    ];
+    extraConfig = "noipv4ll";
+  };
+
   disko.devices.disk.main = {
     type = "disk";
     device = lib.mkDefault "/dev/sda";
