@@ -26,15 +26,16 @@ gssh() {
 wait_for_ssh() {
   local err_log
   err_log="$(mktemp)"
-  trap 'rm -f "$err_log"' RETURN
   for _ in $(seq 1 40); do
     if gssh --ssh-flag="-oConnectTimeout=10" --command='true' 2>"$err_log"; then
+      rm -f "$err_log"
       return 0
     fi
     sleep 5
   done
   echo "Timed out waiting for SSH over IAP on ${VM_NAME}. Last error:" >&2
   cat "$err_log" >&2
+  rm -f "$err_log"
   return 1
 }
 
