@@ -26,42 +26,93 @@ provider "google" {
 provider "cloudflare" {}
 
 variable "gcp_project_id" {
-  type = string
+  description = "Google Cloud project ID that owns the NetBird VM."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.gcp_project_id))
+    error_message = "The GCP project ID must be 6-30 characters of lowercase letters, digits, and hyphens, starting with a letter and ending with a letter or digit."
+  }
 }
 
 variable "gcp_region" {
-  type    = string
-  default = "europe-west1"
+  description = "Google Cloud region for the NetBird VPC and static IP."
+  type        = string
+  default     = "europe-west1"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z]+-[a-z]+[0-9]+$", var.gcp_region))
+    error_message = "The GCP region must be a valid region identifier, such as europe-west1 or us-central1."
+  }
 }
 
 variable "gcp_zone" {
-  type    = string
-  default = "europe-west1-b"
+  description = "Google Cloud zone for the NetBird VM."
+  type        = string
+  default     = "europe-west1-b"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z]+-[a-z]+[0-9]+-[a-z]$", var.gcp_zone))
+    error_message = "The GCP zone must be a valid zone identifier, such as europe-west1-b."
+  }
 }
 
 variable "vm_name" {
-  type    = string
-  default = "netbird-vm"
+  description = "Name of the NetBird GCE instance and service account."
+  type        = string
+  default     = "netbird-vm"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z](?:[a-z0-9-]{0,28}[a-z0-9])?$", var.vm_name))
+    error_message = "The VM name must be 1-30 characters of lowercase letters, digits, and hyphens, starting with a letter and ending with a letter or digit."
+  }
 }
 
 variable "machine_type" {
-  type    = string
-  default = "e2-micro"
+  description = "GCE machine type for the NetBird VM."
+  type        = string
+  default     = "e2-micro"
+  nullable    = false
 }
 
 variable "boot_disk_size_gb" {
-  type    = number
-  default = 20
+  description = "Boot disk size in GB for the NetBird VM."
+  type        = number
+  default     = 20
+  nullable    = false
+
+  validation {
+    condition     = var.boot_disk_size_gb >= 10 && floor(var.boot_disk_size_gb) == var.boot_disk_size_gb
+    error_message = "boot_disk_size_gb must be an integer greater than or equal to 10."
+  }
 }
 
 variable "cloudflare_zone_name" {
-  type    = string
-  default = "v-thomas.com"
+  description = "Cloudflare DNS zone name for the NetBird DNS record."
+  type        = string
+  default     = "v-thomas.com"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.cloudflare_zone_name))
+    error_message = "The Cloudflare zone name must be a lowercase fully qualified domain name, such as v-thomas.com."
+  }
 }
 
 variable "netbird_domain" {
-  type    = string
-  default = "netbird.h.v-thomas.com"
+  description = "Fully qualified domain name for the self-hosted NetBird control plane."
+  type        = string
+  default     = "netbird.h.v-thomas.com"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.netbird_domain))
+    error_message = "The NetBird domain must be a lowercase fully qualified domain name."
+  }
 }
 
 resource "google_project_service" "apis" {
