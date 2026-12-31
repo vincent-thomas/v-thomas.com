@@ -150,11 +150,7 @@ export TF_VAR_domain_name="${CLOUD_RUN_DOMAIN:-}"
 export TF_VAR_cloudflare_zone_name="${CLOUDFLARE_ZONE_NAME:-}"
 
 if [ -z "${IMAGE_URI:-}" ]; then
-  if ! terraform -chdir=infra state show google_artifact_registry_repository.site >/dev/null 2>&1; then
-    echo "Bootstrapping Terraform Artifact Registry repository"
-    terraform -chdir=infra apply -input=false -auto-approve \
-      -target=google_artifact_registry_repository.site
-  fi
+  mise run tf:bootstrap
 
   image_tag="$(git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
   IMAGE_URI="${GCP_REGION}-docker.pkg.dev/${GCP_PROJECT_ID}/${SERVICE_NAME}/${SERVICE_NAME}:${image_tag}"
