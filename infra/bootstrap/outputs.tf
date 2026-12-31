@@ -1,5 +1,5 @@
 output "tf_state_bucket" {
-  description = "GCS bucket storing Terraform state for infra/."
+  description = "GCS bucket storing Terraform state for infra/ root modules."
   value       = google_storage_bucket.tf_state.name
 }
 

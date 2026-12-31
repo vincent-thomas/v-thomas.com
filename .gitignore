@@ -30,8 +30,8 @@ pnpm-debug.log*
 *.tfplan
 *.tfvars
 !*.tfvars.example
-infra/backend.hcl
-!infra/backend.hcl.example
+infra/site/backend.hcl
+!infra/site/backend.hcl.example
 .terraform.tfstate.lock.info
 crash.log
 crash.*.log

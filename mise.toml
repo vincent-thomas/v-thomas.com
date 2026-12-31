@@ -75,11 +75,11 @@ run = '''
 set -euo pipefail
 
 if [ -n "${TF_STATE_BUCKET:-}" ]; then
-  terraform -chdir=infra init -input=false -backend-config="bucket=${TF_STATE_BUCKET}"
-elif [ -f infra/backend.hcl ]; then
-  terraform -chdir=infra init -input=false -backend-config=backend.hcl
+  terraform -chdir=infra/site init -input=false -backend-config="bucket=${TF_STATE_BUCKET}"
+elif [ -f infra/site/backend.hcl ]; then
+  terraform -chdir=infra/site init -input=false -backend-config=backend.hcl
 else
-  echo "Set TF_STATE_BUCKET or create infra/backend.hcl (see infra/backend.hcl.example)" >&2
+  echo "Set TF_STATE_BUCKET or create infra/site/backend.hcl (see infra/site/backend.hcl.example)" >&2
   exit 1
 fi
 '''
@@ -87,17 +87,17 @@ fi
 [tasks."tf:plan"]
 depends = ["tf:init"]
 description = "Generate an execution plan for Terraform"
-run = "terraform -chdir=infra plan"
+run = "terraform -chdir=infra/site plan"
 
 [tasks."tf:apply"]
 depends = ["tf:init"]
 description = "Apply Terraform-managed infrastructure"
-run = "terraform -chdir=infra apply"
+run = "terraform -chdir=infra/site apply"
 
 [tasks."tf:destroy"]
 depends = ["tf:init"]
 description = "Destroy Terraform-managed infrastructure"
-run = "terraform -chdir=infra destroy"
+run = "terraform -chdir=infra/site destroy"
 
 [tasks."tf:bootstrap"]
 hide = true
@@ -123,9 +123,9 @@ if [ -n "${CLOUDFLARE_ZONE_NAME:-}" ]; then
   export TF_VAR_cloudflare_zone_name="$CLOUDFLARE_ZONE_NAME"
 fi
 
-if ! terraform -chdir=infra state show google_artifact_registry_repository.site >/dev/null 2>&1; then
+if ! terraform -chdir=infra/site state show google_artifact_registry_repository.site >/dev/null 2>&1; then
   echo "Bootstrapping Terraform Artifact Registry repository"
-  terraform -chdir=infra apply -input=false -auto-approve \
+  terraform -chdir=infra/site apply -input=false -auto-approve \
     -target=google_artifact_registry_repository.site
 fi
 '''
@@ -150,9 +150,9 @@ export TF_VAR_domain_name="${CLOUD_RUN_DOMAIN:-}"
 export TF_VAR_cloudflare_zone_name="${CLOUDFLARE_ZONE_NAME:-}"
 
 if [ -z "${IMAGE_URI:-}" ]; then
-  if ! terraform -chdir=infra state show google_artifact_registry_repository.site >/dev/null 2>&1; then
+  if ! terraform -chdir=infra/site state show google_artifact_registry_repository.site >/dev/null 2>&1; then
     echo "Bootstrapping Terraform Artifact Registry repository"
-    terraform -chdir=infra apply -input=false -auto-approve \
+    terraform -chdir=infra/site apply -input=false -auto-approve \
       -target=google_artifact_registry_repository.site
   fi
 
@@ -161,7 +161,7 @@ if [ -z "${IMAGE_URI:-}" ]; then
   docker buildx build --platform linux/amd64 --push -t "$IMAGE_URI" .
 fi
 
-terraform -chdir=infra apply -input=false -auto-approve \
+terraform -chdir=infra/site apply -input=false -auto-approve \
   -var="initial_image=${IMAGE_URI}"
 
 bash scripts/cloud-run-retry.sh \
