@@ -25,6 +25,11 @@ provider "google" {
 
 provider "cloudflare" {}
 
+locals {
+  infra_config   = jsondecode(file("${path.module}/../config.json"))
+  netbird_domain = local.infra_config.netbird_domain
+}
+
 variable "gcp_project_id" {
   description = "Google Cloud project ID that owns the NetBird VM."
   type        = string
@@ -91,11 +96,6 @@ variable "boot_disk_size_gb" {
   }
 }
 
-locals {
-  infra_config   = jsondecode(file("${path.module}/../config.json"))
-  netbird_domain = local.infra_config.netbird_domain
-}
-
 variable "cloudflare_zone_name" {
   description = "Cloudflare DNS zone name for the NetBird DNS record."
   type        = string
@@ -108,53 +108,67 @@ variable "cloudflare_zone_name" {
   }
 }
 
-resource "google_project_service" "apis" {
-  for_each = toset([
-    "compute.googleapis.com",
-    "iam.googleapis.com",
-    "iap.googleapis.com",
-    "oslogin.googleapis.com",
-    "secretmanager.googleapis.com",
-  ])
+module "vm" {
+  source = "../modules/nixos-gce-vm"
 
-  project            = var.gcp_project_id
-  service            = each.value
-  disable_on_destroy = false
+  gcp_project_id               = var.gcp_project_id
+  gcp_region                   = var.gcp_region
+  gcp_zone                     = var.gcp_zone
+  vm_name                      = var.vm_name
+  machine_type                 = var.machine_type
+  boot_disk_size_gb            = var.boot_disk_size_gb
+  subnet_cidr                  = "10.21.0.0/24"
+  network_description          = "Dedicated VPC for self-hosted NetBird control plane (${var.vm_name})"
+  service_account_display_name = "${var.vm_name} self-hosted NetBird runtime"
+  sops_age_key_secret_id       = "netbird-vm-sops-age-key"
+  extra_tags                   = ["netbird-server"]
+  create_static_ip             = true
+  static_ip_description        = "Static external IPv4 for ${local.netbird_domain}"
 }
 
-resource "google_compute_network" "netbird" {
-  name                    = "${var.vm_name}-net"
-  auto_create_subnetworks = false
-  description             = "Dedicated VPC for self-hosted NetBird control plane (${var.vm_name})"
-
-  depends_on = [google_project_service.apis["compute.googleapis.com"]]
+moved {
+  from = google_project_service.apis
+  to   = module.vm.google_project_service.apis
 }
 
-resource "google_compute_subnetwork" "netbird" {
-  name                     = "${var.vm_name}-subnet"
-  ip_cidr_range            = "10.21.0.0/24"
-  region                   = var.gcp_region
-  network                  = google_compute_network.netbird.id
-  private_ip_google_access = true
+moved {
+  from = google_compute_network.netbird
+  to   = module.vm.google_compute_network.vm
 }
 
-resource "google_compute_firewall" "allow_iap_ssh" {
-  name          = "${var.vm_name}-allow-iap-ssh"
-  network       = google_compute_network.netbird.id
-  direction     = "INGRESS"
-  description   = "Allow SSH exclusively from GCP IAP TCP forwarding range"
-  source_ranges = ["35.235.240.0/20"]
-  target_tags   = ["iap-ssh"]
+moved {
+  from = google_compute_subnetwork.netbird
+  to   = module.vm.google_compute_subnetwork.vm
+}
 
-  allow {
-    protocol = "tcp"
-    ports    = ["22"]
-  }
+moved {
+  from = google_compute_firewall.allow_iap_ssh
+  to   = module.vm.google_compute_firewall.allow_iap_ssh
+}
+
+moved {
+  from = google_compute_address.netbird
+  to   = module.vm.google_compute_address.static[0]
+}
+
+moved {
+  from = google_service_account.netbird
+  to   = module.vm.google_service_account.vm
+}
+
+moved {
+  from = google_secret_manager_secret_iam_member.netbird_sops_age_key_accessor
+  to   = module.vm.google_secret_manager_secret_iam_member.sops_age_key_accessor
+}
+
+moved {
+  from = google_compute_instance.netbird
+  to   = module.vm.google_compute_instance.vm
 }
 
 resource "google_compute_firewall" "allow_netbird_public" {
   name          = "${var.vm_name}-allow-public"
-  network       = google_compute_network.netbird.id
+  network       = module.vm.network_id
   direction     = "INGRESS"
   description   = "Allow HTTPS/ACME (80, 443) and embedded STUN (3478/udp) for NetBird"
   source_ranges = ["0.0.0.0/0"]
@@ -171,34 +185,6 @@ resource "google_compute_firewall" "allow_netbird_public" {
   }
 }
 
-resource "google_compute_address" "netbird" {
-  name        = "${var.vm_name}-ip"
-  region      = var.gcp_region
-  description = "Static external IPv4 for ${local.netbird_domain}"
-
-  depends_on = [google_project_service.apis["compute.googleapis.com"]]
-}
-
-resource "google_service_account" "netbird" {
-  account_id   = var.vm_name
-  display_name = "${var.vm_name} self-hosted NetBird runtime"
-
-  depends_on = [google_project_service.apis["iam.googleapis.com"]]
-}
-
-data "google_secret_manager_secret" "sops_age_key" {
-  secret_id = "netbird-vm-sops-age-key"
-
-  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
-}
-
-resource "google_secret_manager_secret_iam_member" "netbird_sops_age_key_accessor" {
-  project   = var.gcp_project_id
-  secret_id = data.google_secret_manager_secret.sops_age_key.secret_id
-  role      = "roles/secretmanager.secretAccessor"
-  member    = "serviceAccount:${google_service_account.netbird.email}"
-}
-
 resource "google_secret_manager_secret" "netbird_admin_pat" {
   secret_id = "netbird-admin-pat"
 
@@ -206,63 +192,14 @@ resource "google_secret_manager_secret" "netbird_admin_pat" {
     auto {}
   }
 
-  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+  depends_on = [module.vm]
 }
 
 resource "google_secret_manager_secret_iam_member" "netbird_admin_pat_adder" {
   project   = var.gcp_project_id
   secret_id = google_secret_manager_secret.netbird_admin_pat.secret_id
   role      = "roles/secretmanager.secretVersionAdder"
-  member    = "serviceAccount:${google_service_account.netbird.email}"
-}
-
-resource "google_compute_instance" "netbird" {
-  name                      = var.vm_name
-  machine_type              = var.machine_type
-  zone                      = var.gcp_zone
-  tags                      = ["iap-ssh", "netbird-server"]
-  allow_stopping_for_update = true
-
-  boot_disk {
-    initialize_params {
-      image = "debian-cloud/debian-12" # Wiped & replaced with NixOS by scripts/vm-deploy.sh
-      size  = var.boot_disk_size_gb
-      type  = "pd-balanced"
-    }
-  }
-
-  network_interface {
-    subnetwork = google_compute_subnetwork.netbird.id
-    access_config {
-      nat_ip = google_compute_address.netbird.address
-    }
-  }
-
-  metadata = {
-    enable-oslogin     = "TRUE"
-    serial-port-enable = "TRUE"
-  }
-
-  shielded_instance_config {
-    enable_secure_boot          = false
-    enable_vtpm                 = true
-    enable_integrity_monitoring = true
-  }
-
-  service_account {
-    email  = google_service_account.netbird.email
-    scopes = ["https://www.googleapis.com/auth/cloud-platform"]
-  }
-
-  lifecycle {
-    ignore_changes = [boot_disk[0].initialize_params]
-  }
-
-  depends_on = [
-    google_project_service.apis["compute.googleapis.com"],
-    google_project_service.apis["iap.googleapis.com"],
-    google_project_service.apis["oslogin.googleapis.com"],
-  ]
+  member    = "serviceAccount:${module.vm.service_account_email}"
 }
 
 data "cloudflare_zones" "site" {
@@ -274,7 +211,7 @@ resource "cloudflare_dns_record" "netbird" {
   zone_id = data.cloudflare_zones.site.result[0].id
   name    = local.netbird_domain
   type    = "A"
-  content = google_compute_address.netbird.address
+  content = module.vm.vm_external_ip
   ttl     = 1
   proxied = false
   comment = "Self-hosted NetBird control plane (${var.vm_name})"
@@ -288,15 +225,15 @@ resource "cloudflare_dns_record" "netbird" {
 }
 
 output "vm_name" {
-  value = google_compute_instance.netbird.name
+  value = module.vm.vm_name
 }
 
 output "vm_zone" {
-  value = google_compute_instance.netbird.zone
+  value = module.vm.vm_zone
 }
 
 output "vm_external_ip" {
-  value = google_compute_address.netbird.address
+  value = module.vm.vm_external_ip
 }
 
 output "netbird_url" {
