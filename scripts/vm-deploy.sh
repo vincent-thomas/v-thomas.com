@@ -43,9 +43,25 @@ stream_flake() {
 }
 
 bootstrap_nixos() {
-  local work_dir iap_pid="" iap_port=22222 pubkey instance_id
+  local work_dir iap_pid="" iap_port=22222 pubkey instance_id orig_machine_type=""
   work_dir="$(mktemp -d)"
   trap 'if [ -n "${iap_pid:-}" ]; then kill "$iap_pid" 2>/dev/null || true; fi; rm -rf "$work_dir"' RETURN
+
+  orig_machine_type="$(gcloud compute instances describe "$VM_NAME" \
+    --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" \
+    --format='value(machineType.basename())' --quiet)"
+  case "$orig_machine_type" in
+    e2-micro|e2-small|f1-micro|g1-small)
+      echo "Temporarily resizing ${VM_NAME} from ${orig_machine_type} to e2-standard-2 for kexec bootstrap..."
+      gcloud compute instances stop "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --quiet
+      gcloud compute instances set-machine-type "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --machine-type=e2-standard-2 --quiet
+      gcloud compute instances start "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --quiet
+      wait_for_ssh
+      ;;
+    *)
+      orig_machine_type=""
+      ;;
+  esac
 
   ssh-keygen -t ed25519 -N "" -f "$work_dir/key" >/dev/null
   pubkey="$(cat "$work_dir/key.pub")"
@@ -89,24 +105,21 @@ bootstrap_nixos() {
 
   stream_flake | kexec_ssh 'rm -rf /tmp/flake && mkdir -p /tmp/flake && tar --warning=no-unknown-keyword -xzf - -C /tmp/flake'
 
+  local post_install_action="reboot"
+  if [ -n "$orig_machine_type" ]; then
+    post_install_action="poweroff"
+  fi
+
   kexec_ssh "bash -euo pipefail -c '
     disko_script=\"\$(nix --extra-experimental-features \"nix-command flakes\" build --no-link --print-out-paths \"path:/tmp/flake#nixosConfigurations.${FLAKE_HOST}.config.system.build.diskoScript\")\"
     \"\$disko_script\"
-    dd if=/dev/zero of=/mnt/.bootstrap-swap bs=1M count=2048 status=none
-    chmod 600 /mnt/.bootstrap-swap
-    mkswap /mnt/.bootstrap-swap >/dev/null
-    swapon /mnt/.bootstrap-swap
-    cleanup_swap() { swapoff /mnt/.bootstrap-swap 2>/dev/null || true; rm -f /mnt/.bootstrap-swap; }
-    trap cleanup_swap EXIT
     mkdir -p /mnt/etc/nixos-flake && cp -a /tmp/flake/. /mnt/etc/nixos-flake/
     nixos-install --root /mnt --no-root-passwd --no-channel-copy \
       --option extra-substituters \"https://cache.numtide.com\" \
       --option extra-trusted-public-keys \"niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g=\" \
       --flake \"path:/mnt/etc/nixos-flake#${FLAKE_HOST}\"
-    cleanup_swap
-    trap - EXIT
     sync
-    nohup sh -c \"sleep 2 && reboot\" >/dev/null 2>&1 &
+    nohup sh -c \"sleep 2 && ${post_install_action}\" >/dev/null 2>&1 &
   '"
 
   kill "$iap_pid" 2>/dev/null || true
@@ -118,7 +131,15 @@ bootstrap_nixos() {
     ssh-keygen -R "compute.${instance_id}" -f "${HOME}/.ssh/google_compute_known_hosts" >/dev/null 2>&1 || true
   fi
 
-  sleep 15
+  if [ -n "$orig_machine_type" ]; then
+    echo "Restoring ${VM_NAME} back to ${orig_machine_type}..."
+    gcloud compute instances stop "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --quiet
+    gcloud compute instances set-machine-type "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --machine-type="$orig_machine_type" --quiet
+    gcloud compute instances start "$VM_NAME" --project="$GCP_PROJECT_ID" --zone="$GCP_ZONE" --quiet
+  else
+    sleep 15
+  fi
+
   wait_for_ssh
   gssh --command='nixos-version'
 }
