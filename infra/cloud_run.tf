@@ -76,7 +76,7 @@ resource "google_cloud_run_v2_service" "site" {
   name                = var.service_name
   location            = var.gcp_region
   ingress             = "INGRESS_TRAFFIC_ALL"
-  deletion_protection = false
+  deletion_protection = true
 
   template {
     service_account = google_service_account.runtime.email
