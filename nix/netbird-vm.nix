@@ -121,10 +121,40 @@ in
   services.openssh.settings = {
     PermitRootLogin = "no";
     KbdInteractiveAuthentication = false;
+    MaxStartups = "30:50:100";
     # Enable GCP OS Login SSH certificates (used by gcloud for service accounts / WIF in CI).
     TrustedUserCAKeys = "/etc/ssh/oslogin_trustedca.pub";
     AuthorizedPrincipalsCommand = "/etc/ssh/authorized_principals_command_google_oslogin %u %k";
     AuthorizedPrincipalsCommandUser = "root";
+  };
+
+  # Keep google-guest-agent out of the OOM killer's path on 1 GB RAM e2-micro
+  # so /etc/ssh/oslogin_trustedca.pub never stalls sshd certificate auth.
+  systemd.services.google-guest-agent.serviceConfig.OOMScoreAdjust = -900;
+
+  users.users.vt = {
+    isNormalUser = true;
+    extraGroups = [ "wheel" ];
+    openssh.authorizedKeys.keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMEX1aZyODsUcHeE8VqzlSfSGrlLzTA4+TsUT1kxd5gU vt@vt-mbp"
+      "ecdsa-sha2-nistp521 AAAAE2VjZHNhLXNoYTItbmlzdHA1MjEAAAAIbmlzdHA1MjEAAACFBAHojElCcWd0vANz2bIHVcsU1zhAiQQRBe81bCa1s1APzzzaOMZrNsqDUEMeCtp0fP0+9R7ksjqSpJcPuTdn7vvbwQDzU0YOplXvBey1TIlDwvlwIaeemLVHvoukM80wRXj0D8iN9y055W+eFhD6c0QtYheVxUN2DzuW7D6UsBlA9ZUKXA== vincent@v-thomas.com"
+    ];
+  };
+
+  security.sudo.wheelNeedsPassword = false;
+
+  # Allow local user `vt` to bypass GCP OS Login PAM checks while keeping
+  # OS Login intact for IAP / GitHub Actions IAM accounts.
+  security.pam.services.sshd.rules.account.local_vt = {
+    order = 10500;
+    control = "[success=2 default=ignore]";
+    modulePath = "${pkgs.linux-pam}/lib/security/pam_succeed_if.so";
+    args = [
+      "quiet"
+      "user"
+      "="
+      "vt"
+    ];
   };
 
   sops = {
@@ -136,6 +166,8 @@ in
     };
     gnupg.sshKeyPaths = [ ];
     secrets = {
+      netbird_admin_email = { };
+      netbird_admin_password = { };
       netbird_relay_auth_secret = { };
       netbird_session_cookie_encryption_key = { };
       netbird_store_encryption_key = { };
@@ -230,6 +262,9 @@ in
           "--config"
           "/etc/netbird/config.yaml"
         ];
+        environment = {
+          NB_SETUP_PAT_ENABLED = "true";
+        };
         extraOptions = [ "--network=host" ];
         volumes = [
           "/var/lib/netbird:/var/lib/netbird"
@@ -263,6 +298,95 @@ in
     requires = [ "sops-install-secrets.service" ];
   };
 
+  # Unattended first-boot bootstrap: initialize the embedded IdP owner account and
+  # 365-day PAT over localhost BEFORE Caddy exposes port 443, delete the built-in
+  # allow-all Default policy, and push the PAT to GCP Secret Manager (netbird-admin-pat).
+  systemd.services.netbird-bootstrap = {
+    description = "Bootstrap self-hosted NetBird admin user and PAT";
+    after = [
+      "network-online.target"
+      "sops-install-secrets.service"
+      "podman-netbird-server.service"
+    ];
+    wants = [ "network-online.target" ];
+    requires = [
+      "sops-install-secrets.service"
+      "podman-netbird-server.service"
+    ];
+    before = [ "caddy.service" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+    };
+    path = with pkgs; [
+      coreutils
+      curl
+      jq
+    ];
+    script = ''
+      set -euo pipefail
+      api="http://127.0.0.1:8081/api"
+
+      ready=0
+      for _ in $(seq 1 60); do
+        if status_json="$(curl -fsSL "$api/instance" 2>/dev/null)"; then
+          ready=1
+          break
+        fi
+        sleep 2
+      done
+      if [ "$ready" -ne 1 ]; then
+        echo "Timed out waiting for netbird-server API on 127.0.0.1:8081" >&2
+        exit 1
+      fi
+
+      setup_required="$(printf '%s' "$status_json" | jq -r '.setup_required')"
+      if [ "$setup_required" != "true" ]; then
+        echo "NetBird instance already initialized; skipping bootstrap."
+        exit 0
+      fi
+
+      email="$(tr -d '\r\n' < ${config.sops.secrets.netbird_admin_email.path})"
+      password="$(tr -d '\r\n' < ${config.sops.secrets.netbird_admin_password.path})"
+      payload="$(jq -n \
+        --arg email "$email" \
+        --arg password "$password" \
+        --arg name "Vincent Thomas" \
+        '{email: $email, password: $password, name: $name, create_pat: true, pat_expire_in: 365}')"
+
+      setup_resp="$(curl -fsSL -X POST "$api/setup" \
+        -H "Content-Type: application/json" \
+        -d "$payload")"
+      pat="$(printf '%s' "$setup_resp" | jq -r '.personal_access_token // empty')"
+      if [ -z "$pat" ]; then
+        echo "NetBird /api/setup did not return personal_access_token" >&2
+        exit 1
+      fi
+
+      # Delete NetBird's built-in All->All Default policy so the network starts deny-by-default.
+      default_policy_id="$(curl -fsSL -H "Authorization: Token $pat" "$api/policies" \
+        | jq -r '.[] | select(.name == "Default") | .id' | head -n 1)"
+      if [ -n "$default_policy_id" ]; then
+        curl -fsSL -X DELETE -H "Authorization: Token $pat" "$api/policies/$default_policy_id" >/dev/null
+      fi
+
+      # Publish the PAT to GCP Secret Manager for keyless Terraform / CI management.
+      meta="http://169.254.169.254/computeMetadata/v1"
+      project="$(curl -fsSL --retry 10 --retry-delay 3 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/project/project-id")"
+      token="$(curl -fsSL --retry 10 --retry-delay 3 --retry-all-errors -H 'Metadata-Flavor: Google' "$meta/instance/service-accounts/default/token" | jq -r .access_token)"
+      pat_b64="$(printf '%s' "$pat" | base64 -w0)"
+      curl -fsSL --retry 10 --retry-delay 3 --retry-all-errors \
+        -X POST \
+        -H "Authorization: Bearer $token" \
+        -H "Content-Type: application/json" \
+        -d "$(jq -n --arg data "$pat_b64" '{payload: {data: $data}}')" \
+        "https://secretmanager.googleapis.com/v1/projects/$project/secrets/netbird-admin-pat:addVersion" >/dev/null
+
+      echo "NetBird bootstrap complete and PAT published to Secret Manager."
+    '';
+  };
+
   services.caddy = {
     enable = true;
     virtualHosts.${netbirdDomain}.extraConfig = ''
@@ -275,6 +399,8 @@ in
       reverse_proxy /* 127.0.0.1:8080
     '';
   };
+
+  systemd.services.caddy.after = [ "netbird-bootstrap.service" ];
 
   environment.systemPackages = with pkgs; [
     curl

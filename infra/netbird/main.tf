@@ -155,6 +155,23 @@ resource "google_secret_manager_secret_iam_member" "netbird_sops_age_key_accesso
   member    = "serviceAccount:${google_service_account.netbird.email}"
 }
 
+resource "google_secret_manager_secret" "netbird_admin_pat" {
+  secret_id = "netbird-admin-pat"
+
+  replication {
+    auto {}
+  }
+
+  depends_on = [google_project_service.apis["secretmanager.googleapis.com"]]
+}
+
+resource "google_secret_manager_secret_iam_member" "netbird_admin_pat_adder" {
+  project   = var.gcp_project_id
+  secret_id = google_secret_manager_secret.netbird_admin_pat.secret_id
+  role      = "roles/secretmanager.secretVersionAdder"
+  member    = "serviceAccount:${google_service_account.netbird.email}"
+}
+
 resource "google_compute_instance" "netbird" {
   name                      = var.vm_name
   machine_type              = var.machine_type
