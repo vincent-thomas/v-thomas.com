@@ -174,7 +174,7 @@ resource "netbird_policy" "vt_phone_to_vt_mbp_rex" {
 resource "netbird_setup_key" "vm" {
   name           = var.vm_name
   type           = "reusable"
-  expiry_seconds = 0
+  expiry_seconds = 7776000 # 90 days
   auto_groups    = [netbird_group.vm.id]
   ephemeral      = false
   revoked        = false
@@ -184,21 +184,21 @@ resource "netbird_setup_key" "vm" {
 resource "netbird_setup_key" "vt_mbp" {
   name           = "vt-mbp"
   type           = "reusable"
-  expiry_seconds = 0
+  expiry_seconds = 2592000 # 30 days
   auto_groups    = [netbird_group.vt_mbp.id]
   ephemeral      = false
   revoked        = false
-  usage_limit    = 0
+  usage_limit    = 1
 }
 
 resource "netbird_setup_key" "vt_phone" {
   name           = "vt-phone"
   type           = "reusable"
-  expiry_seconds = 0
+  expiry_seconds = 2592000 # 30 days
   auto_groups    = [netbird_group.vt_phone.id]
   ephemeral      = false
   revoked        = false
-  usage_limit    = 0
+  usage_limit    = 1
 }
 
 resource "google_secret_manager_secret" "netbird_setup_key" {
