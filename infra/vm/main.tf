@@ -23,20 +23,14 @@ provider "google" {
   zone    = var.gcp_zone
 }
 
-provider "netbird" {
-  management_url = var.netbird_management_url
+locals {
+  infra_config           = jsondecode(file("${path.module}/../config.json"))
+  netbird_management_url = "https://${local.infra_config.netbird_domain}"
+  rex_port               = local.infra_config.rex_port
 }
 
-variable "netbird_management_url" {
-  description = "URL of the self-hosted NetBird management server."
-  type        = string
-  default     = "https://netbird.h.v-thomas.com"
-  nullable    = false
-
-  validation {
-    condition     = startswith(var.netbird_management_url, "https://")
-    error_message = "netbird_management_url must use https://."
-  }
+provider "netbird" {
+  management_url = local.netbird_management_url
 }
 
 variable "gcp_project_id" {
@@ -190,7 +184,7 @@ resource "netbird_policy" "vm_access" {
     enabled       = true
     bidirectional = false
     protocol      = "tcp"
-    ports         = ["22", "7297"]
+    ports         = ["22", tostring(local.rex_port)]
     sources = [
       netbird_group.vt_mbp.id,
       netbird_group.vt_phone.id,
@@ -209,7 +203,7 @@ resource "netbird_policy" "vt_phone_to_vt_mbp_rex" {
     enabled       = true
     bidirectional = false
     protocol      = "tcp"
-    ports         = ["7297"]
+    ports         = [tostring(local.rex_port)]
     sources       = [netbird_group.vt_phone.id]
     destinations  = [netbird_group.vt_mbp.id]
   }

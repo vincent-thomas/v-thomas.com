@@ -10,6 +10,7 @@ on:
       - nix/common/**
       - nix/nixos-vm.nix
       - nix/secrets/nixos-vm.yaml
+      - infra/config.json
       - infra/vm/**
       - scripts/vm-deploy.sh
       - .github/workflows/_vm.yml
@@ -21,6 +22,7 @@ on:
       - nix/common/**
       - nix/nixos-vm.nix
       - nix/secrets/nixos-vm.yaml
+      - infra/config.json
       - infra/vm/**
       - scripts/vm-deploy.sh
       - .github/workflows/_vm.yml

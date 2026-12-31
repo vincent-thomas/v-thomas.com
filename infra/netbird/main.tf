@@ -91,6 +91,11 @@ variable "boot_disk_size_gb" {
   }
 }
 
+locals {
+  infra_config   = jsondecode(file("${path.module}/../config.json"))
+  netbird_domain = local.infra_config.netbird_domain
+}
+
 variable "cloudflare_zone_name" {
   description = "Cloudflare DNS zone name for the NetBird DNS record."
   type        = string
@@ -100,18 +105,6 @@ variable "cloudflare_zone_name" {
   validation {
     condition     = can(regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.cloudflare_zone_name))
     error_message = "The Cloudflare zone name must be a lowercase fully qualified domain name, such as v-thomas.com."
-  }
-}
-
-variable "netbird_domain" {
-  description = "Fully qualified domain name for the self-hosted NetBird control plane."
-  type        = string
-  default     = "netbird.h.v-thomas.com"
-  nullable    = false
-
-  validation {
-    condition     = can(regex("^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$", var.netbird_domain))
-    error_message = "The NetBird domain must be a lowercase fully qualified domain name."
   }
 }
 
@@ -181,7 +174,7 @@ resource "google_compute_firewall" "allow_netbird_public" {
 resource "google_compute_address" "netbird" {
   name        = "${var.vm_name}-ip"
   region      = var.gcp_region
-  description = "Static external IPv4 for ${var.netbird_domain}"
+  description = "Static external IPv4 for ${local.netbird_domain}"
 
   depends_on = [google_project_service.apis["compute.googleapis.com"]]
 }
@@ -279,7 +272,7 @@ data "cloudflare_zones" "site" {
 
 resource "cloudflare_dns_record" "netbird" {
   zone_id = data.cloudflare_zones.site.result[0].id
-  name    = var.netbird_domain
+  name    = local.netbird_domain
   type    = "A"
   content = google_compute_address.netbird.address
   ttl     = 1
@@ -307,5 +300,5 @@ output "vm_external_ip" {
 }
 
 output "netbird_url" {
-  value = "https://${var.netbird_domain}"
+  value = "https://${local.netbird_domain}"
 }

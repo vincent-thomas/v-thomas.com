@@ -3,7 +3,9 @@
   dotfiles,
   lib,
   llm-agents,
+  netbirdDomain,
   pkgs,
+  rexPort,
   ...
 }:
 let
@@ -29,7 +31,7 @@ in
   };
 
   networking.firewall = {
-    interfaces.wt0.allowedTCPPorts = [ 7297 ];
+    interfaces.wt0.allowedTCPPorts = [ rexPort ];
     checkReversePath = "loose";
   };
 
@@ -72,10 +74,10 @@ in
     enable = true;
     ui.enable = false;
     clients.default = {
-      environment.NB_MANAGEMENT_URL = "https://netbird.h.v-thomas.com";
+      environment.NB_MANAGEMENT_URL = "https://${netbirdDomain}";
       config.ManagementURL = {
         Scheme = "https";
-        Host = "netbird.h.v-thomas.com:443";
+        Host = "${netbirdDomain}:443";
       };
       login = {
         enable = true;
@@ -109,7 +111,7 @@ in
     enable = true;
     user = "vt";
     group = "users";
-    extraListen = [ "0.0.0.0:7297" ];
+    extraListen = [ "0.0.0.0:${toString rexPort}" ];
     allowAnonymous = true;
   };
 

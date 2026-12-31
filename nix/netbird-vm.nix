@@ -1,11 +1,9 @@
 {
   config,
+  netbirdDomain,
   pkgs,
   ...
 }:
-let
-  netbirdDomain = "netbird.h.v-thomas.com";
-in
 {
   imports = [
     ./common/gce-nixos.nix
