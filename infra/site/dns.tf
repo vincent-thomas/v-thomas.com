@@ -123,6 +123,6 @@ check "cloud_run_dns_matches_mapping" {
       for r in values(local.cloud_run_dns_records) :
       "${r.type}:${trimsuffix(r.content, ".")}"
     ])
-    error_message = "Cloud Run domain mapping returned DNS records that differ from infra/dns.tf; update cloud_run_dns_records to match."
+    error_message = "Cloud Run domain mapping returned DNS records that differ from infra/site/dns.tf; update cloud_run_dns_records to match."
   }
 }
