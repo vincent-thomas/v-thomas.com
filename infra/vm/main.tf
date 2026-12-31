@@ -28,37 +28,81 @@ provider "netbird" {
 }
 
 variable "netbird_management_url" {
-  type    = string
-  default = "https://netbird.h.v-thomas.com"
+  description = "URL of the self-hosted NetBird management server."
+  type        = string
+  default     = "https://netbird.h.v-thomas.com"
+  nullable    = false
+
+  validation {
+    condition     = startswith(var.netbird_management_url, "https://")
+    error_message = "netbird_management_url must use https://."
+  }
 }
 
 variable "gcp_project_id" {
-  type = string
+  description = "Google Cloud project ID that owns the NixOS VM."
+  type        = string
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.gcp_project_id))
+    error_message = "The GCP project ID must be 6-30 characters of lowercase letters, digits, and hyphens, starting with a letter and ending with a letter or digit."
+  }
 }
 
 variable "gcp_region" {
-  type    = string
-  default = "europe-west1"
+  description = "Google Cloud region for the NixOS VM VPC."
+  type        = string
+  default     = "europe-west1"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z]+-[a-z]+[0-9]+$", var.gcp_region))
+    error_message = "The GCP region must be a valid region identifier, such as europe-west1 or us-central1."
+  }
 }
 
 variable "gcp_zone" {
-  type    = string
-  default = "europe-west1-b"
+  description = "Google Cloud zone for the NixOS VM."
+  type        = string
+  default     = "europe-west1-b"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z]+-[a-z]+[0-9]+-[a-z]$", var.gcp_zone))
+    error_message = "The GCP zone must be a valid zone identifier, such as europe-west1-b."
+  }
 }
 
 variable "vm_name" {
-  type    = string
-  default = "nixos-vm"
+  description = "Name of the NixOS GCE instance, service account, and NetBird group."
+  type        = string
+  default     = "nixos-vm"
+  nullable    = false
+
+  validation {
+    condition     = can(regex("^[a-z](?:[a-z0-9-]{0,28}[a-z0-9])?$", var.vm_name))
+    error_message = "The VM name must be 1-30 characters of lowercase letters, digits, and hyphens, starting with a letter and ending with a letter or digit."
+  }
 }
 
 variable "machine_type" {
-  type    = string
-  default = "n2-standard-2"
+  description = "GCE machine type for the NixOS VM."
+  type        = string
+  default     = "n2-standard-2"
+  nullable    = false
 }
 
 variable "boot_disk_size_gb" {
-  type    = number
-  default = 30
+  description = "Boot disk size in GB for the NixOS VM."
+  type        = number
+  default     = 30
+  nullable    = false
+
+  validation {
+    condition     = var.boot_disk_size_gb >= 10 && floor(var.boot_disk_size_gb) == var.boot_disk_size_gb
+    error_message = "boot_disk_size_gb must be an integer greater than or equal to 10."
+  }
 }
 
 resource "google_project_service" "apis" {
